@@ -2,8 +2,8 @@
 // Po każdej zmianie plików aplikacji podbij VERSION (tu i w sw.js).
 'use strict';
 
-const VERSION = '2.5.0';
-const BUILD = 4; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const VERSION = '2.6.0';
+const BUILD = 1; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -1648,6 +1648,7 @@ const VIEWS = {
       }
       const rest = REC[type].filter((d) => d[0] !== hk);
       if (rest.some((d) => !(d[4] && d[4].includes('opt')) || rec[d[0]])) b += `<div class="section-h">Rekordy</div><div class="kv">${rest.filter((d) => !(d[4] && d[4].includes('opt')) || rec[d[0]]).map(([k, label, , unit]) => `<div class="tile"><div class="k">${label}</div><div class="v">${rec[k] ? esc(fmtVal(rec[k].v, unit, rec[k].s, type)) : '—'}</div><div class="d">${rec[k] ? esc(DF.dayY.format(rec[k].t)) : '&nbsp;'}</div></div>`).join('')}</div>`; // v2.2.0: bez rekordu z góry
+      if (type === 'wr') b += repMaxSection(e.id); // 2.6.0
       const defs = CHART[type].filter((d) => d[4] !== 'kgp' || S.body.length), m = defs.find((d) => d[0] === ui.metric[e.id]) || defs[0]; // v2.0.10: 1RM z dociążeniem tylko z wagą ciała
       const seg = defs.length > 1 ? `<div class="seg" role="tablist">${defs.map((d) => `<button class="${d === m ? 'on' : ''}" role="tab" aria-selected="${d === m}" data-a="metric" data-id="${e.id}" data-k="${d[0]}">${d[1]}</button>`).join('')}</div>` : '';
       const gts = goals.map((g) => ({ gm: goalMetric(e, g), g })).filter(({ gm, g }) => (gm.k === m[0] || (type === 'wr' && m[0] === 'maxw')) && !goalDoneW(e, g)).map(({ gm, g }) => ({ v: type === 'wr' && m[0] === 'maxw' ? g.w : gm.target, lo: gm.lo })), // 2.3.0: z kilku celów jeden — najbliższy
@@ -1663,6 +1664,7 @@ const VIEWS = {
     const last = recentPRs(), best = bestResults();
     let b = '';
     if (!best.length) return { title: 'Rekordy', large: true, backLabel: 'Profil', body: `<div class="card"><div class="empty-in">${emptyIcon('results', 'sm')}<p class="muted">Brak wyników</p></div></div>` };
+    b += totalSection(); // 2.6.0
     if (last.length) b += `<div class="section-h">Ostatnio pobite</div><div class="list">${last.slice(0, 20).map(prRow).join('')}</div>`;
     b += `<div class="section-h">Najlepsze wyniki</div><div class="list">${best.map((x) => `<button class="list-row" data-a="openEx" data-id="${x.id}"><div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.what)} · ${esc(DF.dayY.format(x.t))}</div></div><div class="v">${esc(x.v)}</div>${CHEV}</button>`).join('')}</div>`;
     return { title: 'Rekordy', large: true, backLabel: 'Profil', body: b };
@@ -1688,7 +1690,7 @@ const VIEWS = {
   me() {
     // 2.4.0 (Greg: „przeprojektuj Profil, żeby było optymalniej”): od góry to, co sprawdzane najczęściej —
     // podsumowanie, rekordy, ciało, jedzenie; potem ustawienia, kopia, o aplikacji i dodatki.
-    let b = backupBanner();
+    let b = updBanner() + backupBanner();
     const totalSets = S.workouts.reduce((a, w) => a + wStats(w).sets, 0), first = S.workouts[S.workouts.length - 1];
     b += `<div class="kv me-kv">
       <div class="tile"><div class="k">Treningi</div><div class="v">${S.workouts.length}</div></div>
@@ -1718,7 +1720,7 @@ const VIEWS = {
     b += `<div class="section-h">Kopia zapasowa</div><div class="card"><p>${S.lastBackup ? `Ostatnia: <b>${esc(DF.dayY.format(Date.parse(S.lastBackup)))}</b> (${daysAgoText(Date.parse(S.lastBackup))})` : 'Brak kopii'}</p>
       <div class="btn-row"><button class="btn btn-tinted" data-a="quickBackup">Zrób kopię</button><button class="btn btn-gray" data-a="restore">Przywróć</button></div></div>`;
 
-    b += `<div class="section-h">O aplikacji</div><button class="card brand-card" data-a="checkUpdate" aria-label="Siłka, wersja ${VERSION}. Sprawdź aktualizację"><svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="lg-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2C2C2E"/><stop offset="1" stop-color="#050505"/></linearGradient><linearGradient id="lg-r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D4FF3B"/><stop offset="1" stop-color="#30D158"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#lg-bg)"/><circle cx="512" cy="512" r="330" fill="none" stroke="#1E3B14" stroke-width="118"/><path d="M512 182 A330 330 0 1 1 198.1 410.0" fill="none" stroke="url(#lg-r)" stroke-width="118" stroke-linecap="round"/><g transform="translate(512 512) scale(0.46)" fill="#fff"><rect x="-420" y="-35" width="840" height="70" rx="35"/><rect x="-322" y="-165" width="72" height="330" rx="24"/><rect x="-388" y="-115" width="56" height="230" rx="20"/><rect x="250" y="-165" width="72" height="330" rx="24"/><rect x="332" y="-115" width="56" height="230" rx="20"/></g></svg><div class="grow"><div class="brand-name">Siłka</div><div class="small muted">Wersja ${VERSION}</div></div><span class="upd small muted" aria-live="polite">Sprawdź</span>${CHEV}</button>`;
+    b += `<div class="section-h">O aplikacji</div><button class="card brand-card" data-a="checkUpdate" aria-label="Siłka, wersja ${VERSION}. Sprawdź aktualizację"><svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="lg-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2C2C2E"/><stop offset="1" stop-color="#050505"/></linearGradient><linearGradient id="lg-r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D4FF3B"/><stop offset="1" stop-color="#30D158"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#lg-bg)"/><circle cx="512" cy="512" r="330" fill="none" stroke="#1E3B14" stroke-width="118"/><path d="M512 182 A330 330 0 1 1 198.1 410.0" fill="none" stroke="url(#lg-r)" stroke-width="118" stroke-linecap="round"/><g transform="translate(512 512) scale(0.46)" fill="#fff"><rect x="-420" y="-35" width="840" height="70" rx="35"/><rect x="-322" y="-165" width="72" height="330" rx="24"/><rect x="-388" y="-115" width="56" height="230" rx="20"/><rect x="250" y="-165" width="72" height="330" rx="24"/><rect x="332" y="-115" width="56" height="230" rx="20"/></g></svg><div class="grow"><div class="brand-name">Siłka</div><div class="small muted">Wersja ${VERSION}</div></div><span class="upd small ${updReady != null ? 'new' : 'muted'}" aria-live="polite">${updReady != null ? 'Uaktualnij' : 'Sprawdź'}</span>${CHEV}</button>`;
     if (persisted === false) b += '<div class="list"><div class="list-row"><div class="grow">Trwałe przechowywanie</div><div class="v">niepotwierdzone</div></div></div>'; // pokazuję tylko, gdy coś jest nie tak
 
     // v2.0.3: Skróty do pobrania (dla każdego, komu Greg wyśle adres). 2.4.0 (Greg): pod „Siłka”, sekcja „Dodatki”;
@@ -1760,6 +1762,46 @@ function recordsSection() {
   let b = '<div class="section-h">Rekordy</div>';
   if (!last.length) return b + `<div class="card"><div class="empty-in">${emptyIcon('results', 'sm')}<p class="muted">Brak rekordów</p></div></div>`;
   return b + `<div class="list">${last.map(prRow).join('')}<button class="list-row" data-a="openRecords"><div class="grow">Wszystkie rekordy</div><div class="v">${n}</div>${CHEV}</button></div>`;
+}
+
+// 2.6.0 (Greg): rekordy na powtórzenia — najcięższa prawdziwa seria robocza z co najmniej N powtórzeniami
+// (100 × 5 to też najlepsze „na 3”, jeśli nic cięższego na 3 nie było). Remis — wcześniejsza seria.
+const RM_REPS = [1, 3, 5, 8, 10, 12, 15];
+function repMaxes(exId) {
+  const best = {};
+  for (const w of S.workouts) for (const s of exSets(w, exId)) {
+    if (!working(s, 'wr')) continue;
+    for (const n of RM_REPS) { const b = best[n]; if (s.r >= n && (!b || s.w > b.w || (s.w === b.w && w.start < b.t))) best[n] = { w: s.w, r: s.r, t: w.start }; }
+  }
+  return RM_REPS.filter((n) => best[n]).map((n) => ({ n, ...best[n] }));
+}
+function repMaxSection(exId) {
+  const a = repMaxes(exId);
+  if (!a.length) return '';
+  // Zwarta tabelka: liczba powtórzeń | ciężar | (z serii × N ·) data
+  return `<div class="section-h">Na powtórzenia</div><div class="card rm-tab">${a.map((x) => `<div class="rm-row"><span class="rm-n">${x.n} powt.</span><b class="rm-v">${esc(fmt(x.w, 2))} kg</b><span class="rm-d">${x.r > x.n ? `× ${x.r} · ` : ''}${esc(DF.dayY.format(x.t))}</span></div>`).join('')}</div>`;
+}
+// 2.6.0 (Greg): siła ogólna — suma najlepszych wyników trzech głównych bojów do danego dnia (rośnie przy każdym rekordzie boju).
+// Liczą się boje, które Greg w ogóle robił; wykres zaczyna się, gdy każdy z nich ma wynik.
+const BIG3 = [['Przysiad', ['squat']], ['Wyciskanie', ['bench-press']], ['Martwy ciąg', ['deadlift', 'sumo-deadlift']]];
+const TOTAL_M = [['e1rm', 'Szac. 1RM', (s) => e1rm(s.w, s.r)], ['maxw', 'Max ciężar', wPos]];
+function totalSeries(fn) {
+  const ws = S.workouts.slice().sort((a, b) => a.start - b.start), best = BIG3.map(() => 0), pts = [];
+  const val = (w, ids) => w.items.reduce((a, it) => (ids.includes(it.exId) ? it.sets.reduce((c, s) => (working(s, 'wr') ? Math.max(c, fn(s) || 0) : c), a) : a), 0);
+  const used = BIG3.map(([, ids]) => ws.some((w) => val(w, ids) > 0));
+  for (const w of ws) {
+    let ch = false;
+    BIG3.forEach(([, ids], i) => { const v = val(w, ids); if (v > best[i]) { best[i] = v; ch = true; } });
+    if (ch && used.every((u, i) => !u || best[i] > 0)) pts.push({ t: w.start, v: best.reduce((a, b) => a + b, 0) });
+  }
+  return { pts, best, used };
+}
+function totalSection() {
+  const m = TOTAL_M.find((d) => d[0] === ui.metric.total) || TOTAL_M[0], { pts, best, used } = totalSeries(m[2]);
+  if (!used.some(Boolean)) return '';
+  const seg = `<div class="seg" role="tablist">${TOTAL_M.map((d) => `<button class="${d === m ? 'on' : ''}" role="tab" aria-selected="${d === m}" data-a="metric" data-id="total" data-k="${d[0]}">${d[1]}</button>`).join('')}</div>`;
+  const tiles = BIG3.map(([name], i) => `<div class="tile"><div class="k">${name}</div><div class="v">${used[i] ? esc(fmt(best[i], 1)) + ' kg' : '—'}</div></div>`).join('');
+  return `<div class="section-h">Siła ogólna</div><div class="card">${seg}${chart(pts, 'kg', 'Najlepiej')}</div><div class="kv">${tiles}</div>`;
 }
 
 // ---------- Pomiary ciała (v1.9) ----------
@@ -2049,7 +2091,7 @@ function itemCard(w, it, i, mode = 'active') {
   const warm = active && itemType(it) === 'wr' && !it.sets.some((s) => s.warm) ? `<button class="rest-chip warm-chip" data-a="warmAdd" data-i="${i}">＋ Rozgrzewka</button>` : ''; // v2.0.23 (wybór Grega)
   const goal = it.lo ? `<span class="goal-chip" aria-label="Cel: ${it.lo}–${it.hi} powtórzeń">${it.lo}–${it.hi} powt.</span>` : '';
   const setup = S.setup[e.id] ? `<button class="ex-hint setup" data-a="setupEdit" data-id="${e.id}" aria-label="Ustawienia stanowiska: ${esc(S.setup[e.id])} — zmień">${IC.gear}<span>${esc(S.setup[e.id])}</span></button>` : '';
-  return `<section class="excard${it.sup ? ' sup' : ''}">
+  return `<section class="excard${it.sup ? ' sup' : ''}" data-ex="${e.id}">
     ${firstSup ? `<div class="sup-label">Superseria ${it.sup}</div>` : ''}
     <header><button class="ex-name" data-a="openEx" data-id="${e.id}">${esc(e.name)}</button><button class="icon-btn" data-a="itemMenu" data-i="${i}" aria-label="Opcje ćwiczenia">⋯</button></header>
     ${goal || restBtn || warm ? `<div class="ex-meta">${goal}${restBtn}${warm}</div>` : ''}
@@ -3544,10 +3586,11 @@ function restTick() {
 let restOutT = 0;
 function restEl() {
   const el = $('#rest');
+  el.dataset.a = 'restOpen'; // 2.6.0 (Greg): stuknięcie w pasek (poza −15, +15, ✕) → trening, przewinięty do ćwiczenia z przerwą
   if (!el.firstChild) {
     // v2.0.2: odliczający pierścień zamiast paska (czas w środku), puls w ostatnich 3 s
     el.innerHTML = `<div class="rest-ring"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="rr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D4FF3B"/><stop offset="1" stop-color="#30D158"/></linearGradient></defs><circle class="rr-t" cx="24" cy="24" r="21"/><circle class="rr-f" cx="24" cy="24" r="21" pathLength="1" stroke-dasharray="1"/></svg><div class="rest-time"></div></div>
-      <div class="rest-main"><div class="rest-k"></div><div class="rest-lab" aria-live="polite"></div></div>
+      <div class="rest-main"><div class="rest-k"></div><div class="rest-lab" aria-live="polite"></div></div><button class="sr-only" data-a="restOpen">Przejdź do treningu</button>
       <button class="rest-btn" data-a="restAdj" data-v="-15" aria-label="Skróć przerwę o 15 sekund">−15</button>
       <button class="rest-btn" data-a="restAdj" data-v="15" aria-label="Wydłuż przerwę o 15 sekund">+15</button>
       <button class="rest-btn x" data-a="restSkip" aria-label="Zakończ przerwę">✕</button>`;
@@ -3792,6 +3835,15 @@ const ACTIONS = {
     r.end += v * 1000; r.total = Math.max(1, r.total + v);
     if (r.end - Date.now() < 1000) { stopRest(); save(); return; }
     save(); restTick();
+  },
+  restOpen() {
+    if (!S.active) return;
+    const ex = S.active.rest && S.active.rest.exId;
+    if (nav.tab !== 'workout' || nav.stacks.workout.length) { nav.tab = 'workout'; nav.stacks.workout = []; navAnim = 'tab'; render(true); }
+    setTimeout(() => { // po narysowaniu ekranu treningu (render przewija na górę)
+      const c = ex && document.querySelector(`.excard[data-ex="${ex}"]`);
+      if (c) c.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    }, 60);
   },
   restSkip() {
     if (S.active && S.active.rest) { stopRest(); save(); return; }
@@ -4174,6 +4226,7 @@ const ACTIONS = {
   // v2.2.1 (Greg): stuknięcie w kartę „O aplikacji” sprawdza wersję na stronie; nowsza → pobiera i odświeża aplikację.
   async checkUpdate(d, el) {
     if (updBusy) return;
+    if (updReady != null) { location.reload(); return; } // 2.6.0: nowa wersja już pobrana
     updBusy = true;
     const st = el && el.querySelector('.upd'), say = (t) => { if (st) { st.textContent = t; st.classList.toggle('ok', t === 'Aktualna'); } };
     say('Sprawdzam…');
@@ -4189,7 +4242,8 @@ const ACTIONS = {
         await new Promise((ok) => { // nowy service worker sam się włącza (skipWaiting + claim) — czekamy na przejęcie strony, max 20 s
           const t = setTimeout(ok, 20000);
           navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(t); ok(); }, { once: true });
-          reg.update().catch(() => { clearTimeout(t); ok(); });
+          // 2.6.0 (przegląd): nowa wersja już działa w tle (brak instalowanej) → nie czekaj 20 s na zmianę, przeładuj od razu
+          reg.update().then(() => { if (!reg.installing && !reg.waiting) { clearTimeout(t); ok(); } }).catch(() => { clearTimeout(t); ok(); });
         });
       }
       location.reload();
@@ -4755,6 +4809,39 @@ function tick() {
 setInterval(tick, 1000);
 
 let toastT;
+// 2.6.0 (Greg: „jeśli aplikacja wykryje aktualizację, powiadamiaj użytkownika”): nowa wersja pobrana w tle →
+// komunikat z „Uaktualnij”, czerwona kropka na karcie Profil i pasek u góry Profilu, aż do uaktualnienia.
+// Powiadomień na ekranie blokady strona nie wyśle (potrzebny byłby serwer) — informacja jest w aplikacji.
+let updReady = null, updLast = 0; // updReady: null = brak, '' = nowa (numer nieznany), '2.6.1' = numer nowej wersji
+const UPD_EVERY = 30 * 60e3;
+function updCheck(force) {
+  if (!('serviceWorker' in navigator) || navigator.onLine === false || updReady != null) return;
+  if (!force && Date.now() - updLast < UPD_EVERY) return;
+  updLast = Date.now();
+  navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+}
+async function updFound() {
+  if (updReady != null) return;
+  updReady = '';
+  try {
+    const txt = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text(), m = txt.match(/const VERSION = '([\d.]+)'/);
+    if (m && cmpVer(m[1], VERSION) > 0) updReady = m[1];
+  } catch (e) { /* bez numeru */ }
+  toast(updReady ? `Jest nowa wersja ${updReady}` : 'Jest nowa wersja Siłki', { a: 'reload', label: 'Uaktualnij' });
+  updBadge();
+  // Profil na ekranie: dopisz pasek, ale nie przerywaj pisania ani otwartego okna.
+  if (nav.tab === 'me' && !nav.stacks.me.length && !sheet && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) render();
+}
+function updBadge() {
+  const b = $('.tabbar button[data-tab="me"]');
+  if (!b) return;
+  b.classList.toggle('upd-dot', updReady != null);
+  b.setAttribute('aria-label', updReady != null ? 'Profil, nowa wersja' : 'Profil');
+}
+function updBanner() {
+  if (updReady == null) return '';
+  return `<div class="banner info"><div class="grow"><b>Nowa wersja${updReady ? ' ' + esc(updReady) : ''}</b>Pobrana</div><button class="row-btn" data-a="reload">Uaktualnij</button></div>`;
+}
 function toast(msg, btn) {
   const t = $('#toast');
   t.innerHTML = `<span>${esc(msg)}</span>` + (btn ? `<button data-a="${btn.a}">${esc(btn.label)}</button>` : '');
@@ -4766,10 +4853,11 @@ function toast(msg, btn) {
 // ---------- Start ----------
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const hadController = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadController) toast('Jest nowa wersja Siłki', { a: 'reload', label: 'Odśwież' });
-  });
+  navigator.serviceWorker.register('./sw.js').then(() => { updLast = Date.now(); }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) updFound(); });
+  // Aplikacja z ikony wraca z tła bez przeładowania, więc iPhone sam nie sprawdza nowej wersji — sprawdzamy co 30 min przy powrocie.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updCheck(); });
+  window.addEventListener('online', () => updCheck());
 }
 // Start po wczytaniu wszystkich skryptów (body.js i voice.js dokładają widoki i akcje).
 // v2.1.2: rekordy przeliczane przy starcie — zapisane bywały sprzed zmiany rodzaju ćwiczenia (np. „maxw” przy Bieżni).

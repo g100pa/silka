@@ -895,3 +895,19 @@ html.behind #main { box-shadow: 0 100vh 0 #232326; } /* krótka strona — karta
 .ic-pen { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 .day-h .icon-btn .ic-pen { width: 18px; height: 18px; color: var(--label-2); }
 .name-card .ic-pen { flex: none; width: 18px; height: 18px; color: var(--label-2); }
+
+/* 2.6.0: rekordy na powtórzenia — zwarta tabelka na ekranie ćwiczenia */
+.rm-tab { padding: 4px 16px; }
+.rm-row { display: grid; grid-template-columns: 72px 1fr auto; align-items: baseline; gap: 8px; padding: 10px 0; }
+.rm-row + .rm-row { border-top: .5px solid var(--separator); }
+.rm-n { font-size: 15px; color: var(--label-2); }
+.rm-v { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rm-d { font-size: 13px; color: var(--label-2); white-space: nowrap; }
+
+/* 2.6.0: nowa wersja — czerwona kropka na karcie Profil (jak plakietka w iOS) i stan na karcie „O aplikacji” */
+.tabbar button.upd-dot svg { overflow: visible; }
+.tabbar button.upd-dot::before { content: ''; position: absolute; top: 7px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--red, #FF453A); box-shadow: 0 0 0 2px var(--bg, #000); pointer-events: none; }
+.brand-card .upd.new { color: var(--accent); font-weight: 600; }
+/* 2.6.0: pasek przerwy da się stuknąć (→ trening) — przygasa jak przycisk */
+.rest-main, .rest-ring { transition: opacity 160ms var(--ease-out); }
+.rest-main:active, .rest-ring:active { opacity: .55; transition-duration: 0s; }
