@@ -219,7 +219,9 @@ function fitBodySlot(again) {
   const was = slot.offsetHeight;
   slot.style.height = BODY_SLOT_BASE + 'px';
   let top = 0; for (let e = last; e; e = e.offsetParent) top += e.offsetTop;
-  const bottom = top + last.offsetHeight, limit = bar.getBoundingClientRect().top + window.scrollY - 12;
+  // 2.7.0: granicą jest najwyższy pływający pasek — mini-pasek treningu albo pasek przerwy, jeśli widać, inaczej pasek kart
+  const tops = [bar, $('#minibar:not(.out)'), $('#rest:not(.hidden)')].filter(Boolean).map((e) => e.offsetParent ? e.offsetParent.getBoundingClientRect().top + e.offsetTop : e.getBoundingClientRect().top); // offsetTop: bez chwilowego przesunięcia z animacji wjazdu
+  const bottom = top + last.offsetHeight, limit = Math.min(...tops) + window.scrollY - 12;
   const want = Math.floor(BODY_SLOT_BASE + limit - bottom), fits = want >= BODY_SLOT_MIN;
   const h = Math.max(BODY_SLOT_MIN, Math.min(BODY_SLOT_MAX, want));
   slot.style.height = h + 'px';
@@ -228,13 +230,87 @@ function fitBodySlot(again) {
   if (!again) setTimeout(() => { if (slot.isConnected) fitBodySlot(true); }, 700);
   else if (h !== was) window.dispatchEvent(new Event('resize'));
 }
+// 2.7.0 (wybór Grega, makieta „do budowy”): jedna karta — przełącznik ikonkami (puls = Regeneracja, miarka = Miarka),
+// sylwetka, pod nią Przód/Bok/Tył i legenda (Miarka: data pomiaru), na dole waga z trendem i jedzenie w kolorach Fitatu.
+const B3_IC = {
+  pulse: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10.5h3.6l2-5 3.4 9 2.2-5.5.9 1.5H18"/></svg>',
+  tape: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="9" r="6"/><circle cx="8.5" cy="9" r="1.8"/><path d="M8.5 15h9v-3.2M12 15v-1.6M15 15v-1.6"/></svg>',
+  plus: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>',
+};
+function measTags() {
+  const out = [];
+  const last = (key) => { const a = measSeries(key); return a.length ? fmt(a[a.length - 1].v, 1) : null; };
+  for (const [k, label, lr] of MEAS) {
+    if (!lr) { const v = last(k); if (v != null) out.push({ key: k, k, label, v }); continue; }
+    for (const sd of ['R', 'L']) { const v = last(k + sd); if (v != null) out.push({ key: k + sd, k, s: sd, lr: 1, label, v }); }
+  }
+  return out;
+}
+function b3Under(meas) {
+  if (meas) {
+    const last = S.meas[S.meas.length - 1];
+    return `<div class="b3-info b3-when" aria-live="polite"><span class="b3-hint">${last ? `Pomiar · ${esc(DF.dayY.format(dayT(last.d)))}` : 'Brak pomiarów'}</span></div>`;
+  }
+  return `<div id="b3-info" class="b3-info" aria-live="polite">${legend()}</div>`;
+}
+function bodyCardTop(meas) {
+  return `<div class="b3-top"><div class="b3-mode${meas ? ' r' : ''}" role="tablist" aria-label="Widok sylwetki"><i class="b3-pill" aria-hidden="true"></i>
+    <button role="tab" class="${meas ? '' : 'on'}" aria-selected="${!meas}" aria-label="Regeneracja" data-a="bodyMode" data-m="regen">${B3_IC.pulse}</button>
+    <button role="tab" class="${meas ? 'on' : ''}" aria-selected="${meas}" aria-label="Miarka" data-a="bodyMode" data-m="meas">${B3_IC.tape}</button></div>
+    <button class="b3-add${meas ? ' on' : ''}" data-a="addMeas" aria-label="Dodaj pomiary"${meas ? '' : ' tabindex="-1" aria-hidden="true"'}>${B3_IC.plus}</button></div>`;
+}
 function body3dCard(rs) {
+  const meas = ui.bodyMode === 'meas';
   const turn = [['Przód', 0], ['Bok', 90], ['Tył', 180]].map(([l, y]) => `<button data-a="b3turn" data-y="${y}">${l}</button>`).join('');
   const sr = Object.keys(RECOVERY_H).map((g) => `<button data-a="group" data-g="${esc(g)}">${esc(g)}: ${ST[rs[g].st].label}</button>`).join('');
-  // Wiersz pod sylwetką na nazwę partii (v1.5): stała wysokość — nic nie zasłania modelu i nic nie skacze.
-  return `<div class="card b3-card"><div id="b3-slot" class="b3-slot" aria-hidden="true"></div>
-    <div id="b3-info" class="b3-info" aria-live="polite"><span class="b3-hint">Dotknij mięśnia</span></div>
-    <div class="seg b3-seg">${turn}</div>${legend()}<div class="sr-only">${sr}</div></div>`;
+  return `<div class="card b3-card${meas ? ' meas' : ''}">${bodyCardTop(meas)}<div id="b3-slot" class="b3-slot" aria-hidden="true"></div>
+    <div class="seg b3-seg">${turn}</div><div class="b3-under">${b3Under(meas)}</div>${bodyStats()}<div class="sr-only">${sr}</div></div>`;
+}
+// Waga: ostatni pomiar, zmiana w ostatnich 30 dniach i mały wykres. Jedzenie: dziś (albo ostatni dzień) z limitami z Fitatu.
+function weightTrend() {
+  const bw = [...S.body].sort((a, c) => a.d.localeCompare(c.d));
+  if (!bw.length) return null;
+  const last = bw[bw.length - 1], from = isoAdd(last.d, -30);
+  const ref = bw.find((x) => x.d >= from && x.d < last.d) || bw[bw.length - 2] || null;
+  const days = ref ? Math.round((dayT(last.d) - dayT(ref.d)) / 864e5) : 0;
+  return { bw, last, diff: ref ? last.kg - ref.kg : null, days };
+}
+function sparkSvg(vals) {
+  if (vals.length < 2) return '';
+  const W = 64, H = 24, lo = Math.min(...vals), hi = Math.max(...vals), sp = Math.max(hi - lo, 0.6), m = (hi + lo) / 2;
+  const xy = vals.map((v, i) => [2 + (i / (vals.length - 1)) * (W - 4), 3 + (1 - ((v - m) / sp + 0.5)) * (H - 6)]);
+  const line = smoothPath(xy), id = 'sp' + uid(), e = xy[xy.length - 1];
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B5F23D" stop-opacity=".32"/><stop offset="1" stop-color="#B5F23D" stop-opacity="0"/></linearGradient></defs><path d="${line}L${e[0].toFixed(1)},${H}L${xy[0][0].toFixed(1)},${H}Z" fill="url(#${id})"/><path class="ln" pathLength="1" d="${line}" fill="none" stroke="#B5F23D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="2.4" fill="#B5F23D"/></svg>`;
+}
+const FOOD_COL = { kcal: '#E991EC', p: '#6CC2E2', f: '#CDBD78', c: '#AA9BE4' }, OVER_COL = '#F5495D';
+// Limity B/T/W: z Fitatu (górna granica zakresu), a bez nich jak w Fitatu z celu kcal — białko 20%, tłuszcze 30%, węglowodany 70%.
+function macroLimits(x) {
+  const g = x.g || kcalGoal(x.d);
+  return { kcal: g || null, p: x.pg || (g ? Math.round(g * 0.2 / 4) : null), f: x.fg || (g ? Math.round(g * 0.3 / 9) : null), c: x.cg || (g ? Math.round(g * 0.7 / 4) : null) };
+}
+function macroBar(v, lim, col) {
+  if (!lim || v == null) return '<span class="mb"></span>';
+  const f = Math.min(1, v / lim), over = v > lim ? Math.min(1, (v - lim) / lim) : 0;
+  return `<span class="mb"><i style="--c:${col};--f:${f.toFixed(3)}"></i>${over ? `<em style="--f:${over.toFixed(3)}"></em>` : ''}</span>`;
+}
+function bodyStats() {
+  const wt = weightTrend();
+  let w = '<button class="b3-stat" data-a="openWeight"><span class="k">Waga</span>';
+  if (wt) {
+    const d = wt.diff, dt = d != null && Math.abs(d) >= 0.05 ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d), 1)} kg · ${wt.days} ${plural(wt.days, 'dzień', 'dni', 'dni')}` : d != null ? `bez zmian · ${wt.days} ${plural(wt.days, 'dzień', 'dni', 'dni')}` : esc(DF.day.format(dayT(wt.last.d)));
+    w += `<span class="b3-wrow"><span class="v num">${fmt(wt.last.kg, 1)}<small> kg</small></span>${sparkSvg(wt.bw.slice(-10).map((x) => x.kg))}</span><span class="s">${dt}</span>`;
+  } else w += '<span class="v num">—</span><span class="s">Brak pomiaru</span>';
+  w += '</button>';
+  const today = todayISO(), list = S.food.filter((x) => x.kcal > 0), x = foodDay(today) || list[list.length - 1];
+  let f = '<button class="b3-stat food" data-a="openFood">';
+  if (x && x.kcal > 0) {
+    const lim = macroLimits(x), when = x.d === today ? 'dziś' : x.d === isoAdd(today, -1) ? 'wczoraj' : DF.day.format(dayT(x.d));
+    f += `<span class="k">Jedzenie · ${esc(when)}</span><span class="v num">${fmt(x.kcal, 0)}${lim.kcal ? `<small> / ${fmt(lim.kcal, 0)}</small>` : '<small> kcal</small>'}</span>`;
+    f += macroBar(x.kcal, lim.kcal, FOOD_COL.kcal);
+    f += `<span class="mrow">${[['p', 'B'], ['f', 'T'], ['c', 'W']].map(([k, l]) => `<span class="mc">${macroBar(x[k], lim[k], FOOD_COL[k])}<span class="ml">${l} <b>${x[k] != null ? fmt(x[k], 0) : '—'}</b></span></span>`).join('')}</span>`;
+  } else f += '<span class="k">Jedzenie</span><span class="v num">—</span><span class="s">Wklej z Fitatu</span>';
+  f += '</button>';
+  return `<div class="b3-stats">${w}<i class="sep" aria-hidden="true"></i>${f}</div>`;
 }
 
 // „Najdłużej nietrenowane” (v1.6): przy nieregularnym grafiku łatwo pominąć partię.
@@ -253,21 +329,13 @@ function neglectedList() {
 VIEWS.body = () => {
   const rs = recoveryStatus();
   let b = '';
-  if (S.active) {
-    const n = S.active.items.reduce((a, it) => a + it.sets.filter((s) => setValid(s, itemType(it))).length, 0);
-    b += `<button class="banner info" style="width:100%;text-align:left;align-items:center" data-a="goWorkout"><div class="grow"><b>Trwa trening</b>${n} ${plural(n, 'seria', 'serie', 'serii')}</div>${CHEV}</button>`;
-  }
+  // 2.7.0: trwający trening pokazuje mini-pasek nad paskiem kart (app.js miniBar), nie baner w treści
   b += bodyHead() + installHint() + backupBanner(); // v2.0.14: logo i tydzień na górze
   const use3d = typeof Body3D !== 'undefined' && Body3D.ok();
-  b += use3d ? body3dCard(rs) : `<div class="card">${bodyMap(rs)}</div>`;
-  // v1.7: bez przycisku mikrofonu — dyktuje się w polu na górze ekranu treningu.
-  // v2.0.8: główny przycisk zaraz pod sylwetką (był pod linią ekranu), skróty partii niżej
-  b += S.active ? '<button class="btn btn-tinted" data-a="tab" data-tab="workout">Wróć do treningu</button>' : '<button class="btn btn-primary" data-a="startFromBody">Rozpocznij trening</button>';
-  if (!S.active) b += todayPlanList(rs); // v1.16: dzień planu na dziś — Start od razu z ekranu Ciało
-  // v2.2.2 (Greg): bez skrótów Całe ciało / Kardio — ćwiczenia z tych grup są w karcie Ćwiczenia
-  // v2.2.2 (Greg): Ciało bez przewijania — „Najdłużej nietrenowane” na karcie Trening
-  // v2.0.13 (Greg): bez napisu „Ciało” i bez pustego paska u góry — sylwetka i „Rozpocznij trening” wyżej
-  return { title: '', bare: true, body: b, after: use3d ? () => { fitBodySlot(); Body3D.mount($('#b3-slot'), rs, regenFrom()); } : null };
+  // 2.7.0 (Greg): bez „Rozpocznij trening” i „Na dziś” — Ciało to sylwetka, miarka, waga i jedzenie
+  b += use3d ? body3dCard(rs) : `<div class="card">${bodyMap(rs)}${bodyStats()}</div>`;
+  const meas = ui.bodyMode === 'meas';
+  return { title: '', bare: true, body: b, after: use3d ? () => { fitBodySlot(); Body3D.mount($('#b3-slot'), rs, meas ? null : regenFrom(), { mode: ui.bodyMode, tags: measTags() }); } : null };
 };
 // v2.2.0: przejście kolorów „wczoraj → dziś” raz na uruchomienie aplikacji (nie przy każdym wejściu na Ciało).
 function regenFrom() {
@@ -353,6 +421,23 @@ VIEWS.group = (v) => {
 
 Object.assign(ACTIONS, {
   group(d) { push({ view: 'group', g: d.g }); },
+  // 2.7.0: Regeneracja ↔ Miarka — bez przebudowy ekranu: kapsuła jedzie, wiersz pod sylwetką się wymienia, sylwetka zostaje
+  bodyMode(d) {
+    const m = d.m === 'meas' ? 'meas' : 'regen';
+    if ((ui.bodyMode || 'regen') === m) return;
+    ui.bodyMode = m;
+    const card = $('.b3-card');
+    if (!card || typeof Body3D === 'undefined') { render(); return; }
+    const meas = m === 'meas';
+    card.classList.toggle('meas', meas);
+    card.querySelector('.b3-mode').classList.toggle('r', meas);
+    card.querySelectorAll('.b3-mode button').forEach((b) => { const on = b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    const add = card.querySelector('.b3-add');
+    add.classList.toggle('on', meas);
+    if (meas) { add.removeAttribute('tabindex'); add.removeAttribute('aria-hidden'); } else { add.setAttribute('tabindex', '-1'); add.setAttribute('aria-hidden', 'true'); }
+    card.querySelector('.b3-under').innerHTML = b3Under(meas);
+    Body3D.mode(m, measTags());
+  },
   goWorkout() { nav.tab = 'workout'; nav.stacks.workout = []; render(true); },
   startFromBody(d, el) { nav.tab = 'workout'; nav.stacks.workout = []; ACTIONS.start({}, el); },
 });
