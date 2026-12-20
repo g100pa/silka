@@ -56,7 +56,9 @@ void main() {
   vN = uNR * aN;
   gl_Position = uMVP * vec4(p, 1.0);
 }`;
-  const FS = `precision mediump float;
+  // 2.7.0 (Greg: „sylwetka jak z gry”): światło studyjne — główne z lewej góry, chłodne kontrowe z tyłu, miękkie wypełnienie;
+  // połysk Tytan = ostry odblask + odbicie dużego „softboxa” (lustrzany kierunek), obwódka = jasna krawędź sylwetki (Fresnel).
+  const FS = `precision highp float;
 varying vec3 vN; varying vec3 vC; varying float vS; varying float vZ;
 uniform float uPulse; uniform float uCut; uniform vec3 uRim; uniform vec3 uSelC;
 void main() {
@@ -64,19 +66,32 @@ void main() {
   float ln = length(vN);
   vec3 n = ln > 1e-4 ? vN / ln : vec3(0.0, 0.0, 1.0);
   if (n.z < 0.0) n = -n; // strona od widza (wnętrze, zawinięty trójkąt) — oświetlona jak przód
+  vec3 V = vec3(0.0, 0.0, 1.0);
   vec3 L = normalize(vec3(-0.45, 0.6, 0.66));
-  // v1.7: miękkie światło (półlambert, jaśniejszy cień) — mniej ostrych bruzd i bez ciemnych kropek
   float h = dot(n, L) * 0.5 + 0.5;
   float key = h * h;
-  float fill = max(dot(n, normalize(vec3(0.75, 0.05, 0.5))), 0.0) * 0.2;
-  float amb = mix(0.34, 0.42, n.y * 0.5 + 0.5);
-  float edge = pow(1.0 - max(n.z, 0.0), 2.0);
-  float sp = pow(max(dot(n, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 16.0) * 0.05;
+  float fill = max(dot(n, normalize(vec3(0.75, 0.05, 0.5))), 0.0) * 0.16;
+  float amb = mix(0.24, 0.40, n.y * 0.5 + 0.5); // ciemniej od dołu = głębia
+  float fres = 1.0 - max(n.z, 0.0);
+  float edge = fres * fres;
+  vec3 r = reflect(-V, n);
+  float box = smoothstep(0.80, 0.97, dot(r, normalize(vec3(-0.55, 0.7, 0.45)))); // softbox z lewej góry
+  float strip = smoothstep(0.86, 0.98, dot(r, normalize(vec3(0.85, 0.25, 0.45)))) * 0.5; // wąski pas z prawej
+  float sp = pow(max(dot(n, normalize(L + V)), 0.0), 56.0);
   vec3 c = vC;
   if (vS > 0.5) c = mix(c, uSelC, 0.35 + 0.15 * uPulse);
-  vec3 col = c * (amb + 0.62 * key + fill) * (1.0 - 0.12 * edge) + vec3(sp) + uRim * edge;
-  gl_FragColor = vec4(col, 1.0);
+  vec3 col = c * (amb + 0.68 * key + fill) * (1.0 - 0.22 * edge);
+  col += vec3(0.95, 0.97, 1.0) * (0.22 * sp + 0.13 * box + 0.08 * strip);
+  float back = max(dot(n, normalize(vec3(0.7, 0.35, -0.6))), 0.0) + 0.35;
+  col += vec3(0.62, 0.70, 0.82) * smoothstep(0.45, 0.95, fres) * back * 0.30; // chłodna obwódka od światła z tyłu
+  col += uRim * edge;
+  gl_FragColor = vec4(min(col, vec3(1.0)), 1.0);
 }`;
+  // 2.7.0: miękki cień pod stopami — elipsa na podłodze (obraca się razem z sylwetką, w perspektywie).
+  const GVS = `attribute vec2 aQ; uniform mat4 uMVP; uniform vec3 uO; uniform vec2 uR; varying vec2 vQ;
+void main() { vQ = aQ; gl_Position = uMVP * vec4(uO + vec3(aQ * uR, 0.0), 1.0); }`;
+  const GFS = `precision mediump float; varying vec2 vQ; uniform float uA;
+void main() { float d = length(vQ); float a = 1.0 - smoothstep(0.0, 1.0, d); gl_FragColor = vec4(0.0, 0.0, 0.0, uA * a * a); }`;
   // Dotyk: numer partii nie może się „rozmywać” między wierzchołkami (np. ścięgno 16 i mięsień 0 dawały w środku
   // trójkąta 8 = najszersze). v1.7: każdy wierzchołek niesie „głos” na swoją partię (0 = brak), piksel bierze
   // partię najbliższego wierzchołka — bez wartości pośrednich.
@@ -98,8 +113,74 @@ void main() {
   gl_FragColor = vec4(id / 15.0, 0.0, 0.0, 1.0);
 }`;
 
+  // 2.7.0 (Greg: taśmy miarki owinięte wokół ciała w 3D): wstęga z wierzchołków przekroju modelu na wysokości pomiaru.
+  // aT = odległość kątowa od przodu ciała (0 przód … 1 tył) — taśma „owija się” od przodu do tyłu (uProg).
+  const TVS = `attribute vec3 aP; attribute vec3 aN; attribute float aT;
+uniform mat4 uMVP; uniform mat3 uNR; varying vec3 vN; varying float vT;
+void main() { vN = uNR * aN; vT = aT; gl_Position = uMVP * vec4(aP, 1.0); }`;
+  const TFS = `precision mediump float; varying vec3 vN; varying float vT; uniform float uProg; uniform vec3 uC;
+void main() {
+  if (vT > uProg) discard;
+  float ln = length(vN); vec3 n = ln > 1e-4 ? vN / ln : vec3(0.0, 0.0, 1.0);
+  vec3 L = normalize(vec3(-0.45, 0.6, 0.66));
+  float d = dot(n, L) * 0.5 + 0.5;
+  float s = pow(max(dot(n, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 24.0) * 0.3;
+  gl_FragColor = vec4(uC * (0.42 + 0.7 * d) + vec3(s), 1.0);
+}`;
+  // Miejsca pomiarów (mm w modelu): klucz, wysokość, zakres x (strona ciała). x > 0 = lewa strona ciała (prawa na ekranie).
+  const TAPES = [
+    ['shoulders', 1270, -300, 300, 9], ['chest', 1180, -172, 172, 9], ['waist', 985, -150, 150, 9], ['hips', 815, -170, 170, 9],
+    ['armL', 1060, 165, 300, 7], ['armR', 1060, -300, -165, 7], ['foreL', 930, 160, 300, 7], ['foreR', 930, -300, -160, 7],
+    ['thighL', 600, 2, 200, 7], ['thighR', 600, -200, -2, 7], ['calfL', 290, 2, 200, 7], ['calfR', 290, -200, -2, 7],
+  ];
+  const NB = 64;
+  function buildTapes(P, lo, sc) {
+    const pts = TAPES.map(() => []);
+    for (let v = 0; v < P.length; v += 3) {
+      const z = lo[2] + P[v + 2] * sc;
+      for (let i = 0; i < TAPES.length; i++) {
+        const t = TAPES[i];
+        if (Math.abs(z - t[1]) >= 6) continue;
+        const x = lo[0] + P[v] * sc;
+        if (x >= t[2] && x <= t[3]) pts[i].push(x, lo[1] + P[v + 1] * sc);
+      }
+    }
+    const data = [], out = {};
+    TAPES.forEach(([k, z, , , h], i) => {
+      const q = pts[i];
+      if (q.length < 20) return;
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (let j = 0; j < q.length; j += 2) { x0 = Math.min(x0, q[j]); x1 = Math.max(x1, q[j]); y0 = Math.min(y0, q[j + 1]); y1 = Math.max(y1, q[j + 1]); }
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, r = new Float32Array(NB);
+      for (let j = 0; j < q.length; j += 2) {
+        const dx = q[j] - cx, dy = q[j + 1] - cy, b = Math.floor(((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI)) * NB) % NB;
+        r[b] = Math.max(r[b], Math.hypot(dx, dy));
+      }
+      for (let b = 0; b < NB; b++) if (!r[b]) { // puste przedziały: średnia najbliższych pełnych
+        let a = 1, c = 1;
+        while (!r[(b - a + NB) % NB] && a < NB) a++;
+        while (!r[(b + c) % NB] && c < NB) c++;
+        r[b] = (r[(b - a + NB) % NB] * c + r[(b + c) % NB] * a) / (a + c);
+      }
+      const sm = r.map((v, b) => (r[(b + NB - 1) % NB] + 2 * v + r[(b + 1) % NB]) / 4);
+      const start = data.length / 7;
+      let fx = 0, fy = 0, fd = -2, lx = 0, ly = 0;
+      for (let b = 0; b <= NB; b++) {
+        const bb = b % NB, a = ((bb + 0.5) / NB) * 2 * Math.PI - Math.PI, rr = Math.max(r[bb] + 2, sm[bb] + 4);
+        const ux = Math.cos(a), uy = Math.sin(a), x = cx + ux * rr, y = cy + uy * rr;
+        const t = Math.abs(Math.atan2(x - cx, -(y - cy))) / Math.PI;
+        data.push(x, y, z + h, ux, uy, 0, t, x, y, z - h, ux, uy, 0, t);
+        if (-uy > fd) { fd = -uy; fx = x; fy = y; } // przód ciała = y ujemne
+        if (k.endsWith('L') ? x > lx || !lx : x < lx || !lx) { lx = x; ly = y; }
+      }
+      out[k] = { start, n: (NB + 1) * 2, front: [fx, fy, z], side: [lx, ly, z] };
+    });
+    return { data: new Float32Array(data), list: out };
+  }
+
   // ---------- Stan ----------
-  let canvas = null, gl = null, prog = null, pprog = null, U = {}, PU = {}, state = null;
+  let canvas = null, gl = null, prog = null, pprog = null, tprog = null, gprog = null, gbuf = null, U = {}, PU = {}, TU = {}, GU = {}, state = null;
+  let regenRs = {}, mode = 'regen', tapeProg = 1, tapeT = 0, tagsEl = null, tagList = [], lastMvp = null, infoDef = '';
   let model = null, loading = null, failed = false, slotEl = null, infoEl = null, tipEl = null, msgEl = null, lastRs = {};
   let yaw = 0, pitch = 0, zoom = 1, panX = 0, panY = 0, sel = -1, pulse = 0, introDone = false;
   const cols = new Float32Array(NG * 3);
@@ -132,6 +213,9 @@ void main() {
       if (!gl2 && !gl.getExtension('OES_element_index_uint')) return false;
       prog = program(VS, FS, ['uMVP', 'uNR', 'uLo', 'uSc', 'uCol', 'uSel', 'uPulse', 'uCut', 'uRim', 'uSelC'], U);
       pprog = program(PVS, PFS, ['uMVP', 'uLo', 'uSc', 'uCut'], PU);
+      tprog = program(TVS, TFS, ['uMVP', 'uNR', 'uProg', 'uC'], TU);
+      gprog = program(GVS, GFS, ['uMVP', 'uO', 'uR', 'uA'], GU);
+      gbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, gbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
       gl.enable(gl.DEPTH_TEST);
       bindEvents();
       canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); state = false; });
@@ -180,11 +264,12 @@ void main() {
     let zMin = 65535, zMax = 0;
     for (let v = 2; v < P.length; v += 3) { if (P[v] < zMin) zMin = P[v]; if (P[v] > zMax) zMax = P[v]; }
     const z0 = lo[2] + zMin * sc, z1 = Math.min(lo[2] + zMax * sc, CUT);
-    return { nT, P, G, N, I, lo, sc, center: [0, -105, (z0 + z1) / 2], height: z1 - z0 };
+    return { nT, P, G, N, I, lo, sc, center: [0, -105, (z0 + z1) / 2], height: z1 - z0, tapes: buildTapes(P, lo, sc) };
   }
   function upload(m) {
     const buf = (data, target = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
     m.bP = buf(m.P); m.bN = buf(m.N); m.bG = buf(m.G); m.bI = buf(m.I, gl.ELEMENT_ARRAY_BUFFER);
+    m.bT = buf(m.tapes.data); m.tapes.data = null;
     m.P = m.N = m.G = m.I = null; // dane siedzą już w karcie graficznej
   }
   function attrib(p, name, b, size, type, norm, stride) {
@@ -194,13 +279,38 @@ void main() {
     gl.enableVertexAttribArray(l);
     gl.vertexAttribPointer(l, size, type, norm, stride, 0);
   }
+  // 2.7.0 (6e, szybszy start): model liczy osobny wątek z tym samym kodem parse/buildTapes (ok. 0,2 s na Macu, więcej
+  // na iPhonie) — ekran i animacje nie przycinają. Bez wątku (albo przy jego błędzie): liczenie tutaj, po klatce.
+  function parseOff(buf) {
+    const here = (res, rej) => setTimeout(() => { try { res(parse(buf)); } catch (x) { rej(x); } }, 0);
+    return new Promise((res, rej) => {
+      let w = null, url = '';
+      try {
+        const src = `'use strict';const TAPES=${JSON.stringify(TAPES)},NB=${NB},CUT=${CUT};${buildTapes};${parse};` +
+          'onmessage=(e)=>{try{const m=parse(e.data);postMessage(m,[m.P.buffer,m.G.buffer,m.N.buffer,m.I.buffer,m.tapes.data.buffer]);}' +
+          'catch(x){postMessage({err:String(x&&x.message||x)});}};';
+        url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+        w = new Worker(url);
+      } catch (e) { if (url) URL.revokeObjectURL(url); here(res, rej); return; }
+      const end = () => { w.terminate(); URL.revokeObjectURL(url); };
+      w.onmessage = (e) => { end(); if (e.data && e.data.err) rej(new Error(e.data.err)); else res(e.data); };
+      w.onerror = (e) => { e.preventDefault(); end(); here(res, rej); };
+      w.postMessage(buf); // kopia, nie przekazanie — przy błędzie wątku bufor zostaje do liczenia tutaj
+    });
+  }
   function load() {
     if (loading) return loading;
-    showMsg('Wczytuję sylwetkę…');
+    const slow = setTimeout(() => { if (!model && !failed) showMsg('Wczytuję sylwetkę…'); }, 700); // napis tylko na wolnym telefonie
     loading = fetch(URL_BIN)
       .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
-      .then((buf) => { model = parse(buf); upload(model); showMsg(''); draw(); })
+      .then(parseOff)
+      .then((m) => {
+        clearTimeout(slow); model = m; upload(model); showMsg('');
+        if (!reduceMotion()) canvas.classList.add('b3-in'); // sylwetka łagodnie się pojawia (z obrotem na start)
+        draw();
+      })
       .catch((err) => {
+        clearTimeout(slow);
         console.warn('Siłka 3D — model:', err);
         failed = true;
         if (slotEl && typeof bodyMap === 'function') slotEl.outerHTML = `<div class="b3-flat">${bodyMap(lastRs)}</div>`;
@@ -216,15 +326,15 @@ void main() {
 
   // ---------- Rysowanie ----------
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3); // 2.7.0: pełna rozdzielczość (było do 2×)
     const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
     if (w && h && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; }
   }
   // Model (mm; x = prawo-lewo, y = tył(+)/przód(−), z = góra) → widok: obrót, kadr, przybliżenie, przesunięcie.
   function matrices() {
-    const m = model, half = m.height / 2 * 1.07, dist = half / Math.tan(FOV / 2);
+    const m = model, half = m.height / 2 * 1.1, dist = half / Math.tan(FOV / 2);
     const c = m.center;
-    const toWorld = new Float32Array([1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, -c[0], -c[2], c[1], 1]); // x→X, z→Y, −y→Z
+    const toWorld = new Float32Array([1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, -c[0], -(c[2] - 25), c[1], 1]); // 2.7.0: kadr 1,1 i −25 mm = miejsce na cień pod stopami // x→X, z→Y, −y→Z
     const R = mul(rotX(pitch), rotY(yaw));
     const view = mul(R, toWorld);
     view[14] -= dist;
@@ -248,6 +358,7 @@ void main() {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const { mvp, NR } = matrices();
+    drawShadow(mvp);
     gl.useProgram(prog);
     attrib(prog, 'aP', model.bP, 3, gl.UNSIGNED_SHORT, false, 6);
     attrib(prog, 'aN', model.bN, 3, gl.BYTE, true, 4);
@@ -264,6 +375,111 @@ void main() {
     gl.uniform3fv(U.uSelC, TH.sel);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.bI);
     gl.drawElements(gl.TRIANGLES, model.nT * 3, gl.UNSIGNED_INT, 0);
+    lastMvp = mvp;
+    if (mode === 'meas') { drawTapes(mvp, NR); placeTags(); }
+  }
+  function drawShadow(mvp) {
+    if (!gprog) return;
+    gl.useProgram(gprog);
+    gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2);
+    attrib(gprog, 'aQ', gbuf, 2, gl.FLOAT, false, 0);
+    gl.uniformMatrix4fv(GU.uMVP, false, mvp);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    const z = model.center[2] - model.height / 2 - 2, y = model.center[1];
+    for (const [rx, ry, a] of [[300, 230, 0.42], [170, 120, 0.5]]) { // szeroki miękki + ciemniejszy rdzeń
+      gl.uniform3f(GU.uO, model.center[0], y, z); gl.uniform2f(GU.uR, rx, ry); gl.uniform1f(GU.uA, a);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+  // ---------- Miarka (2.7.0): taśmy na ciele + wartości przy nich ----------
+  const TAPE_ON = [0.71, 0.95, 0.24], TAPE_OFF = [0.34, 0.35, 0.37];
+  function drawTapes(mvp, NR) {
+    if (!model.bT || tapeProg <= 0) return;
+    gl.useProgram(tprog);
+    for (const n of ['aG']) { const l = gl.getAttribLocation(prog, n); if (l >= 0) gl.disableVertexAttribArray(l); }
+    const F = 4, st = 7 * F;
+    gl.bindBuffer(gl.ARRAY_BUFFER, model.bT);
+    const ap = gl.getAttribLocation(tprog, 'aP'), an = gl.getAttribLocation(tprog, 'aN'), at = gl.getAttribLocation(tprog, 'aT');
+    gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, st, 0);
+    gl.enableVertexAttribArray(an); gl.vertexAttribPointer(an, 3, gl.FLOAT, false, st, 3 * F);
+    gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 1, gl.FLOAT, false, st, 6 * F);
+    gl.uniformMatrix4fv(TU.uMVP, false, mvp);
+    gl.uniformMatrix3fv(TU.uNR, false, NR);
+    gl.uniform1f(TU.uProg, tapeProg);
+    const on = new Set(tagList.filter((t) => t.v != null).map((t) => t.key));
+    for (const [k, tp] of Object.entries(model.tapes.list)) {
+      gl.uniform3fv(TU.uC, on.has(k) ? TAPE_ON : TAPE_OFF);
+      gl.drawArrays(gl.TRIANGLE_STRIP, tp.start, tp.n);
+    }
+    gl.disableVertexAttribArray(at);
+  }
+  function project(p) {
+    const m = lastMvp, x = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
+    const w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
+    return [(x / w + 1) / 2 * canvas.clientWidth, (1 - y / w) / 2 * canvas.clientHeight];
+  }
+  // Tułów: wartość na taśmie (z przodu ciała); ręce i nogi: liczba przy każdej stronie ciała. Etykiety nie zachodzą na siebie.
+  function placeTags() {
+    if (!tagsEl || !lastMvp || !model) return;
+    const W = canvas.clientWidth, H = canvas.clientHeight, cols = { l: [], r: [], c: [] };
+    for (const t of tagList) {
+      const tp = model.tapes.list[t.key];
+      if (!tp || !t.el) continue;
+      const side = !t.lr ? 'c' : t.key.endsWith('L') ? 'r' : 'l', [x, y] = project(side === 'c' ? tp.front : tp.side);
+      const w = t.el.offsetWidth, h = t.el.offsetHeight;
+      const left = side === 'c' ? x - w / 2 : side === 'r' ? x + 8 : x - 8 - w;
+      cols[side].push({ t, left: Math.max(2, Math.min(W - w - 2, left)), top: y - h / 2, h });
+    }
+    for (const c of Object.values(cols)) {
+      c.sort((a, b) => a.top - b.top);
+      for (let i = 1; i < c.length; i++) c[i].top = Math.max(c[i].top, c[i - 1].top + c[i - 1].h + 4);
+      for (let i = c.length - 1; i >= 0; i--) { // dół płótna: przesuń w górę, jeśli trzeba
+        const lim = i === c.length - 1 ? H - 2 : c[i + 1].top - 4;
+        if (c[i].top + c[i].h > lim) c[i].top = lim - c[i].h;
+      }
+      for (const o of c) o.t.el.style.transform = `translate(${o.left.toFixed(1)}px, ${Math.max(2, o.top).toFixed(1)}px)`;
+    }
+  }
+  function buildTags() {
+    if (!slotEl) return;
+    if (!tagsEl) { tagsEl = document.createElement('div'); tagsEl.className = 'b3-tags'; }
+    tagsEl.innerHTML = tagList.map((t, i) => `<button class="b3-tag${t.lr ? ' lr' : ''}${t.v == null ? ' none' : ''}" style="--i:${i}" data-a="openMeas" data-k="${t.k}"${t.s ? ` data-s="${t.s}"` : ''} aria-label="${esc(t.label)}${t.lr ? (t.s === 'L' ? ' lewa' : ' prawa') : ''}: ${t.v == null ? 'brak pomiaru' : t.v + ' cm'}"><span>${esc(t.label)}</span><b>${t.v == null ? '—' : esc(t.v)}</b></button>`).join('');
+    tagList.forEach((t, i) => { t.el = tagsEl.children[i]; });
+    if (tagsEl.parentNode !== slotEl) slotEl.appendChild(tagsEl);
+  }
+  function setMode(m, tags, from) {
+    const changed = m !== mode;
+    mode = m;
+    tagList = (tags || []).map((t) => ({ ...t }));
+    if (m === 'meas') {
+      setColors({}); // Miarka: czyste srebro, bez kolorów regeneracji
+      buildTags();
+      canvas.style.touchAction = 'pan-y';
+      if (changed || from) {
+        const rm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        tagsEl.classList.remove('show');
+        tapeProg = rm ? 1 : 0;
+        animate({ yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 }, rm ? 1 : 420);
+        const t0 = performance.now() + (rm ? 0 : 260), D = rm ? 1 : 900;
+        cancelAnimationFrame(tapeT);
+        const run = (now) => {
+          const k = Math.min(1, Math.max(0, (now - t0) / D));
+          tapeProg = 1 - (1 - k) ** 3;
+          draw();
+          if (k < 1 && canvas.isConnected) tapeT = requestAnimationFrame(run);
+          else if (tagsEl) { tapeProg = 1; draw(); tagsEl.classList.add('show'); }
+        };
+        tapeT = requestAnimationFrame(run);
+      } else { tapeProg = 1; tagsEl.classList.add('show'); draw(); }
+    } else {
+      cancelAnimationFrame(tapeT);
+      if (tagsEl) tagsEl.remove();
+      tapeProg = 1;
+      setColors(regenRs);
+      draw();
+    }
   }
   function setColors(rs) {
     lastRs = rs || {};
@@ -371,7 +587,7 @@ void main() {
     infoEl.replaceChildren(tipEl);
   }
   function hideTip() {
-    if (infoEl && tipEl && tipEl.parentNode === infoEl) infoEl.innerHTML = HINT;
+    if (infoEl && tipEl && tipEl.parentNode === infoEl) infoEl.innerHTML = infoDef || HINT;
     if (sel !== -1) { sel = -1; draw(); }
   }
   function select(g, x, y) {
@@ -437,6 +653,7 @@ void main() {
   }
   function bindEvents() {
     canvas.addEventListener('pointerdown', (e) => {
+      if (mode === 'meas') return; // Miarka: sylwetka stoi przodem, wartości są przyciskami
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* działa też bez */ }
       vel = 0; tween = null;
@@ -490,13 +707,19 @@ void main() {
         if (now - lastTap < 320 && zoom > 1.02) { lastTap = 0; hideTip(); animate({ zoom: 1, panX: 0, panY: 0 }, 400); return; }
         lastTap = now;
         select(pick(e.clientX, e.clientY), e.clientX, e.clientY);
+      } else if (g.kind === 'one') {
+        // 2.7.0: obrót z rozpędem i zatrzaskiem — liczymy, gdzie sylwetka by się zatrzymała, i domykamy do najbliższych 45°
+        // (przód, ¾, bok, tył). Ruch zwalnia jak rozpęd: prędkość startowa = prędkość palca.
+        const Q = Math.PI / 4, land = yaw + vel * 229, to = Math.round(land / Q) * Q, d = to - yaw;
+        const dur = Math.abs(vel) > 0.0002 ? Math.max(260, Math.min(1400, 3 * Math.abs(d) / Math.abs(vel))) : 380;
+        if (Math.abs(d) > 0.002) animate({ yaw: to }, dur, true); else vel = 0;
       } else kick();
     };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
     // Mac: szczypanie gładzikiem = kółko z ctrlKey.
     canvas.addEventListener('wheel', (e) => {
-      if (!e.ctrlKey) return;
+      if (!e.ctrlKey || mode === 'meas') return;
       e.preventDefault();
       const [sx, sy] = ndc(e.clientX, e.clientY);
       zoomAt(Math.exp(-e.deltaY * 0.01), sx, sy);
@@ -505,21 +728,40 @@ void main() {
     window.addEventListener('resize', () => { hideTip(); draw(); });
   }
 
-  return {
-    ok: init,
+  // 6e: pierwsze wejście na Ciało — kontekst grafiki, shadery i model dopiero po pokazaniu ekranu (wcześniej ok. 0,3–0,6 s
+  // pustego ekranu przy starcie). Do tej pory ok() zakłada, że WebGL jest; gdy jednak go nie ma — płaska mapa jak przy błędzie.
+  let pend = null;
+  const api = {
+    ok: () => (state === null ? !!window.WebGLRenderingContext : state),
     el: () => canvas, // v2.3.0: płótno pokazywane pod spodem przy przesuwaniu wstecz
     redraw: draw,
     // Wkłada (zawsze to samo) płótno w miejsce z widoku, wczytuje model przy pierwszym razie i rysuje z kolorami regeneracji.
-    mount(slot, rs, from) {
-      if (!slot || !init()) return false;
-      slotEl = slot; infoEl = slot.parentNode ? slot.parentNode.querySelector('.b3-info') : null;
+    mount(slot, rs, from, opt = {}) {
+      if (state === null && slot) {
+        const first = !pend;
+        pend = [slot, rs, from, opt];
+        if (first) {
+          let go = false; // po klatce (rAF), a gdyby klatki stały (karta w tle) — najpóźniej po 0,3 s
+          const run = () => { if (go) return; go = true; setTimeout(() => { const p = pend; pend = null; if (p && p[0].isConnected) { init(); api.mount(...p); } }, 0); };
+          requestAnimationFrame(run); setTimeout(run, 300);
+        }
+        return true;
+      }
+      if (!slot) return false;
+      if (!init()) { if (typeof bodyMap === 'function') slot.outerHTML = `<div class="b3-flat">${bodyMap(rs || {})}</div>`; return false; }
+      slotEl = slot; infoEl = slot.parentNode ? slot.parentNode.querySelector('#b3-info') : null;
+      infoDef = infoEl ? infoEl.innerHTML : '';
       if (colT && !from) { cancelAnimationFrame(colT); colT = null; }
-      setColors(rs);
-      if (from) fadeFrom(from, rs);
+      setColors(rs); regenRs = rs || {};
+      const m = opt.mode === 'meas' ? 'meas' : 'regen';
+      if (from && m === 'regen') fadeFrom(from, rs);
       if (failed) { slot.outerHTML = `<div class="b3-flat">${bodyMap(lastRs)}</div>`; return false; }
       slot.appendChild(canvas);
       sel = -1;
       const start = () => {
+        const wasMeas = mode === 'meas';
+        if (m === 'meas') { setMode('meas', opt.tags, !introDone); introDone = true; return; }
+        if (wasMeas) setMode('regen');
         if (!introDone) { introDone = true; yaw = -0.9; animate({ yaw: 0 }, 1100); } // krótki obrót na start = „to jest 3D”
         else draw();
       };
@@ -539,7 +781,10 @@ void main() {
       hideTip(); animate({ yaw: yaw + d, pitch: 0 }, 450 + 200 * Math.abs(d) / Q, true);
     },
     groups: GROUPS,
+    // 2.7.0: przełącznik Regeneracja / Miarka bez przebudowy ekranu (kapsuła przesuwa się płynnie)
+    mode(m, tags) { if (pend) { pend[3] = Object.assign({}, pend[3], { mode: m, tags }); return; } if (!state || failed) return; infoEl = slotEl && slotEl.parentNode ? slotEl.parentNode.querySelector('#b3-info') : null; infoDef = infoEl ? infoEl.innerHTML : ''; if (!model) { mode = m; tagList = tags || []; return; } hideTip(); setMode(m === 'meas' ? 'meas' : 'regen', tags); },
     _debug: { theme: (k) => { TH = THEMES[k] || TH; setColors(lastRs); draw(); }, pick, select, state: () => ({ yaw, pitch, zoom, panX, panY }), cut: (z) => { CUT = z; draw(); }, view: (v) => { if ('yaw' in v) yaw = v.yaw; if ('pitch' in v) pitch = v.pitch; if ('zoom' in v) zoom = v.zoom; if ('panX' in v) panX = v.panX; if ('panY' in v) panY = v.panY; vel = 0; tween = null; draw(); } },
   };
+  return api;
 })();
 ACTIONS.b3turn = (d) => Body3D.turn(Number(d.y) * Math.PI / 180);

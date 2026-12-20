@@ -2,8 +2,8 @@
 // Po każdej zmianie plików aplikacji podbij VERSION (tu i w sw.js).
 'use strict';
 
-const VERSION = '2.6.0';
-const BUILD = 1; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const VERSION = '2.7.0';
+const BUILD = 12; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -145,7 +145,7 @@ function load() {
 }
 function offerBroken() {
   if (!brokenRaw) return;
-  ask('Nie udało się odczytać danych.\nZapisz je do pliku, potem przywróć ostatnią kopię (Profil)', 'Zapisz do pliku', () => {
+  ask('Nie udało się odczytać danych\nZapisz je do pliku, potem przywróć ostatnią kopię (Profil → Ustawienia)', 'Zapisz do pliku', () => {
     const file = new File([brokenRaw], `greg-gym-uszkodzone-${todayISO()}.json`, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file] }).catch(() => {});
     else { const url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); }
@@ -264,6 +264,7 @@ function cleanFood(list) {
     if (ok(x.kcal, 15000)) r.kcal = Math.round(x.kcal);
     for (const k of ['p', 'f', 'c']) if (ok(x[k], 3000)) r[k] = Math.round(x[k]);
     if (ok(x.g, 15000) && x.g > 0) r.g = Math.round(x.g); // v2.0.11: cel kcal z Fitatu
+    for (const k of ['pg', 'fg', 'cg']) if (ok(x[k], 3000) && x[k] > 0) r[k] = Math.round(x[k]); // 2.7.0: górne granice B/T/W z Fitatu
     if (Object.keys(r).length > 1 && !out.some((y) => y.d === r.d)) out.push(r);
   }
   return out.sort((a, c) => a.d.localeCompare(c.d));
@@ -291,6 +292,7 @@ function save() {
   actSig = sig;
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Błąd zapisu danych — zrób kopię'); }
+  if (typeof appBadge === 'function') appBadge();
 }
 const sortW = () => S.workouts.sort((a, b) => b.start - a.start);
 
@@ -363,10 +365,10 @@ function bwE1rm(s, t) {
   return v == null ? null : v - bw;
 }
 const REC = {
-  wr: [['maxw', 'Max ciężar', wPos, 'kg'], ['setvol', 'Najlepsza seria', (s) => (s.w > 0 ? s.w * s.r : null), 'set'], ['maxr', 'Najwięcej powt.', (s) => s.r, 'set']],
-  bw: [['maxr', 'Najwięcej powt.', (s) => s.r, 'reps'], ['maxw', 'Max dociążenie', wPos, 'kg', 'opt']],
-  time: [['maxt', 'Najdłużej', (s) => s.t, 'time'], ['maxw', 'Max ciężar', wPos, 'kg', 'opt']], // v2.0.22: deska bez ciężaru — bez pustego kafelka „—”
-  dist: [['maxd', 'Najdalej', (s) => s.d, 'm'], ['maxw', 'Max ciężar', wPos, 'kg', 'opt']],
+  wr: [['maxw', 'Maks. ciężar', wPos, 'kg'], ['setvol', 'Najlepsza seria', (s) => (s.w > 0 ? s.w * s.r : null), 'set'], ['maxr', 'Najwięcej powt.', (s) => s.r, 'set']],
+  bw: [['maxr', 'Najwięcej powt.', (s) => s.r, 'reps'], ['maxw', 'Maks. dociążenie', wPos, 'kg', 'opt']],
+  time: [['maxt', 'Najdłużej', (s) => s.t, 'time'], ['maxw', 'Maks. ciężar', wPos, 'kg', 'opt']], // v2.0.22: deska bez ciężaru — bez pustego kafelka „—”
+  dist: [['maxd', 'Najdalej', (s) => s.d, 'm'], ['maxw', 'Maks. ciężar', wPos, 'kg', 'opt']],
   // Bieg: 5. pole — 'lo' = mniej znaczy lepiej (czas, tempo), 'opt' = kafelek tylko, gdy jest wynik.
   // Najlepsze 1/5/10 km — z biegów co najmniej tej długości, czas przeliczony z tempa całego biegu.
   run: [['maxd', 'Najdalej', (s) => s.d || null, 'dist'], ['maxt', 'Najdłużej', (s) => s.t || null, 'time'],
@@ -383,7 +385,7 @@ const isLo = (def) => !!(def && def[4] && def[4].includes('lo'));
 const better = (def, v, old) => (isLo(def) ? v < old - 1e-9 : v > old + 1e-9);
 const PRK = { wr: ['maxw'], bw: ['maxr', 'maxw'], time: ['maxt'], dist: ['maxd'], run: ['maxd', 'pace', 'b5k', 'b10k'], swim: ['maxd', 'pace', 's400', 's1k'] };
 const CHART = {
-  wr: [['maxw', 'Max ciężar', wPos, 'max', 'kg'], ['vol', 'Objętość', (s) => (s.w || 0) * s.r, 'sum', 'kg'], ['e1rm', 'Szac. 1RM', (s) => e1rm(s.w, s.r), 'max', 'kg']],
+  wr: [['maxw', 'Maks. ciężar', wPos, 'max', 'kg'], ['vol', 'Objętość', (s) => (s.w || 0) * s.r, 'sum', 'kg'], ['e1rm', 'Szac. 1RM', (s) => e1rm(s.w, s.r), 'max', 'kg']],
   bw: [['maxr', 'Powtórzenia', (s) => s.r, 'max', 'reps'], ['maxw', 'Dociążenie', wPos, 'max', 'kg'], ['e1rm', 'Szac. 1RM', bwE1rm, 'max', 'kgp']], // v2.0.10
   time: [['maxt', 'Najdłużej', (s) => s.t, 'max', 'time']],
   dist: [['maxd', 'Najdalej', (s) => s.d, 'max', 'm']],
@@ -577,6 +579,30 @@ function balancedHint(e, it, sets) {
   hintT = { w: top > 0 ? top : null, r: Math.min(hi, lowR + 1) };
   return `${head} — dziś ${top > 0 ? `${kg(top)} × ${Math.min(hi, lowR + 1)}` : `${Math.min(hi, lowR + 1)} powt.`}`; // v2.0.22: bez „(do 10, potem więcej kg)” — zakres stoi obok nazwy, tekst łamał się na 2 linie
 }
+// 2.7.0 (Greg, ankieta 7b): zastój = ostatni rekord ćwiczenia ≥ 3 tygodnie przed `t` i od niego min. 2 treningi z ćwiczeniem
+// (ostatni nie dawniej niż 4 tygodnie). Wynik serii: ciężar × powt. jak szac. 1RM; masa ciała — najpierw dociążenie, potem powtórzenia.
+// `light` = ostatni trening był już lżejszy (≥ 5%) od rekordowego — wtedy w treningu zwykła progresja w górę.
+const STALL_DAYS = 21, DAY_MS = 864e5;
+function stallOf(exId, t = Date.now(), skipId = null) {
+  const e = exById(exId);
+  if (!e || (e.type !== 'wr' && e.type !== 'bw')) return null;
+  const score = (s) => (e.type === 'bw' ? (s.w || 0) * 1000 + s.r : s.w > 0 && s.r > 0 ? s.w * (1 + Math.min(s.r, 30) / 30) : null);
+  const ses = [];
+  for (const w of S.workouts) {
+    if (w.id === skipId || w.start >= t) continue;
+    const sets = w.items.filter((x) => x.exId === exId).flatMap((x) => x.sets).filter((x) => !x.warm && setValid(x, e.type));
+    let v = null, top = 0;
+    for (const x of sets) { const sc = score(x); if (sc != null && (v == null || sc > v)) v = sc; top = Math.max(top, x.w || 0); }
+    if (v != null) ses.push({ t: w.start, v, top });
+  }
+  if (ses.length < 3) return null;
+  ses.sort((a, b) => a.t - b.t);
+  let best = ses[0];
+  for (const x of ses) if (x.v > best.v + 1e-9) best = x;
+  const after = ses.filter((x) => x.t > best.t), last = ses[ses.length - 1];
+  if (after.length < 2 || t - best.t < STALL_DAYS * DAY_MS || t - last.t > 28 * DAY_MS) return null;
+  return { weeks: Math.floor((t - best.t) / (7 * DAY_MS)), light: best.top > 0 && last.top < best.top * 0.95 };
+}
 function progressHint(it, w) {
   hintT = null;
   const e = exById(it.exId), last = lastSession(it.exId, w);
@@ -599,6 +625,16 @@ function progressHint(it, w) {
       return `${head} — dziś ${range}, 5–10% lżej`;
     }
     return `${head} — dziś jak ostatnio albo trochę lżej`;
+  }
+  const st = stallOf(it.exId, w.start, w.id);
+  if (st && !st.light) { // 2.7.0: zastój → raz lżej, więcej powtórzeń (potem zwykła progresja od lżejszego ciężaru)
+    const head = `Bez poprawy od ${st.weeks} tyg.`, [, hi] = repRange(e, it, Math.min(...sets.filter((s) => (s.w || 0) === top).map((s) => s.r)));
+    if (top > 0) {
+      const lw = e.type === 'bw' ? Math.max(0, Math.round(top * 0.9 / 2.5) * 2.5) : roundKg(top * 0.9, top);
+      hintT = { w: lw > 0 ? lw : null, r: hi };
+      return `${head} — dziś ${lw > 0 ? `${e.type === 'bw' ? '+' : ''}${kg(lw)} × ${hi}` : `${hi} powt.`}, 10% lżej`;
+    }
+    if (e.type === 'bw') return `${head} — dziś łatwiejsza wersja, więcej powtórzeń`;
   }
   if (e.type === 'wr' || e.type === 'bw') return balancedHint(e, it, sets);
   if (e.type === 'time') { // v2.0.19: ok. +5% (min. 5 s)
@@ -760,7 +796,7 @@ function goalInfo(e, g) {
 }
 function goalStatus(gi) {
   if (gi.done) return `✓ Osiągnięty ${DF.dayY.format(gi.done.start)}`;
-  if (gi.best == null) return 'Bez wyników';
+  if (gi.best == null) return 'Brak wyników';
   if (gi.pct >= 1) return 'W zasięgu';
   return `${Math.round(gi.pct * 100)}%${gi.eta ? ` · ok. ${monthGen(gi.eta)}` : ''}`;
 }
@@ -777,7 +813,7 @@ function goalsSection() {
     return { e, items, open: open.length, pct: open.length ? Math.max(...open.map((x) => x.gi.pct)) : 0 };
   }).sort((a, b) => (!a.open - !b.open) || b.pct - a.pct);
   const list = groups.map(({ e, items }) => `<div class="goal-group"><button class="gg-h" data-a="openEx" data-id="${e.id}"><span>${esc(e.name)}</span>${CHEV}</button><div class="list">${items.map(({ g }) => goalRow(e, g, `data-a="openEx" data-id="${e.id}"`, esc(goalLabel(e, g)))).join('')}</div></div>`).join('');
-  return `<div class="section-h">Cele</div>${list}<button class="btn btn-tinted" data-a="goalNew">＋ Nowy cel</button>`;
+  return `<div class="section-h">Cele</div>${list}<button class="btn btn-tinted" data-a="goalNew">＋ Dodaj cel</button>`;
 }
 
 function wTitle(w) {
@@ -1345,16 +1381,30 @@ const curW = () => { const v = cur(); return v.view === 'edit' ? v.draft : S.act
 const persist = () => { if (cur().view !== 'edit') save(); };
 let navAnim = 'tab'; // v2.0: rodzaj przejścia przy najbliższym rysowaniu (pierwsze wejście = jak zmiana karty)
 let flyFrom = null; // v2.3.0: stuknięta nazwa, która przeleci w tytuł następnego ekranu
+// 2.7.0: kafelek rośnie w ekran — stuknięta karta (Profil, Waga, Jedzenie) powiększa się do pełnego ekranu i przenika w nowy widok
+let growEl = null;
+document.addEventListener('click', (e) => { growEl = e.target.closest ? e.target.closest('#main .pcard, #main .b3-stat') : null; }, true);
+function growCard(el) {
+  const r = el.getBoundingClientRect(), fx = document.createElement('div'), cs = getComputedStyle(el);
+  fx.className = 'grow-fx card-fx'; fx.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(fx);
+  const a = { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: cs.borderRadius || '16px', opacity: 1 };
+  const b = { left: '0px', top: '0px', width: innerWidth + 'px', height: innerHeight + 'px', borderRadius: '0px' };
+  fx.animate([{ ...a, offset: 0 }, { ...b, opacity: 1, offset: 0.55 }, { ...b, opacity: 0, offset: 1 }], { duration: 560, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' }).finished.then(() => fx.remove(), () => fx.remove());
+  setTimeout(() => fx.remove(), 1000);
+}
 function push(v) {
-  const src = reduceMotion() ? null : flyFrom;
-  flyFrom = null;
+  const src = reduceMotion() ? null : flyFrom, g = !reduceMotion() && growEl && growEl.isConnected ? growEl : null;
+  flyFrom = null; growEl = null;
   snapScreen(); // v2.3.0: obraz obecnego ekranu — widać go pod spodem przy przesuwaniu wstecz
-  nav.stacks[nav.tab].push(v); navAnim = src ? 'fly' : 'push'; render(true);
+  if (g) growCard(g);
+  nav.stacks[nav.tab].push(v); navAnim = g ? 'grow' : src ? 'fly' : 'push'; render(true);
   if (src) flyTitle(src);
 }
 // how === 'swipe': ekran już odjechał za palcem — bez drugiej animacji
 function back(how) { nav.stacks[nav.tab].pop(); navAnim = how === 'swipe' ? 'swipe' : 'pop'; render(true); }
 
+const seenTabs = new Set();
 function render(scrollTop = false) {
   document.documentElement.classList.remove('no-scroll'); // v2.2.2: tylko Ciało jest bez przewijania (włącza fitBodySlot)
   if (scr) scHide(true); // v2.0.2
@@ -1368,17 +1418,21 @@ function render(scrollTop = false) {
   // v2.0.17: duży tytuł bez „Wstecz” → bez paska u góry; przycisk z prawej („+”, „Zakończ”) w wierszu tytułu
   const bare = !!out.bare || (!!out.large && !left);
   $('#nav').innerHTML = `<div class="nav-inner"><div class="nav-left">${left}</div><div class="nav-title${out.large ? ' lt' : ''}">${esc(out.title || '')}</div><div class="nav-right">${bare ? '' : out.right || ''}</div></div>`;
-  const lt = out.large ? (bare && out.right ? `<div class="lt-row"><h1 class="large-title">${esc(out.title)}</h1><div class="lt-btn">${out.right}</div></div>` : `<h1 class="large-title">${esc(out.title)}</h1>`) : '';
+  const lt = out.large ? (bare && out.right ? `<div class="lt-row"><h1 class="large-title"><span class="lt-in">${esc(out.title)}</span></h1><div class="lt-btn">${out.right}</div></div>` : `<h1 class="large-title"><span class="lt-in">${esc(out.title)}</span></h1>`) : '';
   $('#main').innerHTML = lt + out.body;
   const m = $('#main'), anim = navAnim;
   navAnim = '';
   const moving = !!anim && anim !== 'swipe';
-  m.className = 'main' + (moving ? ' enter ' + anim : ''); // v2.0: ruch tylko zaraz po przejściu — zwykłe odświeżenie nic nie powtarza
+  // 2.7.0: kaskada kart tylko przy pierwszym wejściu na kartę w tej sesji, potem samo przenikanie
+  const again = anim === 'tab' && seenTabs.has(nav.tab);
+  if (anim === 'tab' || !seenTabs.size) seenTabs.add(nav.tab);
+  m.className = 'main' + (moving ? ' enter ' + anim + (again ? ' again' : '') : ''); // v2.0: ruch tylko zaraz po przejściu — zwykłe odświeżenie nic nie powtarza
   $('#nav').classList.toggle('enter', moving);
   $('#nav').classList.toggle('bare', bare); // v2.0.13: Ciało; v2.0.15–17: wszystkie karty z dużym tytułem
   segApply(m, prevSeg);
   drawCharts(m, moving); // v2.0.2: wykres rysuje się, gdy pojawi się na ekranie
-  if (moving) motionIn(m, anim === 'fly' ? 'push' : anim);
+  if (moving) motionIn(m, anim === 'fly' || anim === 'grow' ? 'push' : anim);
+  miniBar(); // 2.7.0: przed dopasowaniem Ciała — sylwetka mieści się nad mini-paskiem
   if (out.after) out.after(); // np. wstawienie sylwetki 3D
   document.querySelectorAll('.tabbar button').forEach((b) => {
     const on = b.dataset.tab === nav.tab;
@@ -1390,7 +1444,9 @@ function render(scrollTop = false) {
   hapTaps();
   fixDock();
   if (scrollTop) window.scrollTo(0, 0);
-  onScroll();
+  if (scrollTop) scLastY = 0;
+  scrollFx();
+  tabPill();
   tick();
 }
 // Obejście błędu iOS (aplikacja z ikony, v1.7): na krótkich stronach wysokość okna bywa mniejsza od ekranu o pasek stanu
@@ -1453,7 +1509,99 @@ function showField(a, afterLift) {
 // strzałki ∧ ∨ nad klawiaturą (następne pole) — klawiatura już otwarta, więc bez zmiany rozmiaru; pole też ma być widoczne
 document.addEventListener('focusin', (e) => { if (document.documentElement.classList.contains('kb-open')) showField(e.target, false); });
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitKeyboard); visualViewport.addEventListener('scroll', fitKeyboard); }
-function onScroll() { $('#nav').classList.toggle('scrolled', window.scrollY > 30); }
+// 2.7.0: szkło paska u góry od pierwszego piksela, duży tytuł zwija się (skala + przenikanie), pasek kart maleje przy
+// przewijaniu w dół i wraca przy ruchu w górę — jedna klatka na przewinięcie (requestAnimationFrame).
+// 6c: gdzie przeglądarka ma oś przewijania (Safari 26+), zwijanie tytułu robi CSS (app.css → lt-fold), tu tylko rozciąganie przy ściągnięciu.
+let scLastY = 0, scRaf = 0;
+const SDT = !!(window.CSS && CSS.supports && CSS.supports('animation-timeline: scroll()'));
+function onScroll() { if (!scRaf) scRaf = requestAnimationFrame(scrollFx); }
+function scrollFx() {
+  scRaf = 0;
+  const y = window.scrollY, nv = $('#nav');
+  nv.classList.toggle('glass', y > 1);
+  nv.classList.toggle('scrolled', y > 30);
+  const lt = $('#main .large-title');
+  if (lt && !reduceMotion()) {
+    if (y < 0) { lt.style.transform = `scale(${(1 + Math.min(0.1, -y / 500)).toFixed(3)})`; lt.style.opacity = ''; }
+    else if (SDT) { lt.style.transform = ''; lt.style.opacity = ''; }
+    else { const k = Math.min(1, y / 40); lt.style.transform = k ? `scale(${(1 - k * 0.08).toFixed(3)})` : ''; lt.style.opacity = k ? (1 - k * 0.85).toFixed(2) : ''; }
+  }
+  const tb = $('#tabbar'), dk = $('#dock');
+  if (y < 40 || scLastY - y > 6) { tb.classList.remove('mini'); dk.classList.remove('mini'); }
+  else if (y > 80 && y - scLastY > 6) { tb.classList.add('mini'); dk.classList.add('mini'); }
+  scLastY = y;
+}
+// Kapsuła wybranej karty — jedzie sprężyną pod nową kartę (CSS), przy pierwszym ustawieniu bez ruchu
+function tabPill() {
+  const tb = $('#tabbar'), on = tb && tb.querySelector('button.on');
+  if (!on) return;
+  let p = tb.querySelector('.tab-pill');
+  const first = !p;
+  if (first) { tb.insertAdjacentHTML('afterbegin', '<i class="tab-pill still" aria-hidden="true"></i>'); p = tb.firstChild; }
+  const w = Math.min(on.offsetWidth - 6, 72);
+  p.style.width = w + 'px';
+  p.style.transform = `translateX(${(on.offsetLeft + (on.offsetWidth - w) / 2).toFixed(1)}px)`;
+  if (first) requestAnimationFrame(() => requestAnimationFrame(() => p.classList.remove('still')));
+}
+addEventListener('resize', () => { const p = $('#tabbar .tab-pill'); if (p) { p.classList.add('still'); tabPill(); requestAnimationFrame(() => p.classList.remove('still')); } });
+// Cyfry jak licznik mechaniczny: zmieniona cyfra wjeżdża od dołu (ta sama długość tekstu), inaczej zwykła podmiana
+function rollText(el, t) {
+  const old = el.dataset.t || '';
+  if (old === t) return;
+  el.dataset.t = t;
+  if (old.length !== t.length || el.children.length !== t.length) { el.innerHTML = [...t].map((c) => `<span class="rd">${esc(c)}</span>`).join(''); return; }
+  [...t].forEach((c, i) => {
+    if (c === old[i]) return;
+    const s = el.children[i];
+    s.textContent = c;
+    if (reduceMotion() || !/\d/.test(c)) return;
+    s.classList.remove('roll'); void s.offsetWidth; s.classList.add('roll');
+  });
+}
+// Mini-pasek trwającego treningu nad paskiem kart (poza kartą Trening, gdy nie ma paska przerwy)
+function miniBar() {
+  const dock = $('#dock');
+  let el = $('#minibar');
+  const show = !!S.active && nav.tab !== 'workout' && !document.body.classList.contains('has-rest');
+  document.body.classList.toggle('has-mini', show);
+  if (!show) {
+    if (el && !el.classList.contains('out')) { el.classList.add('out'); el.classList.remove('in'); }
+    return;
+  }
+  if (!el) {
+    dock.insertAdjacentHTML('beforeend', `<button id="minibar" class="minibar out" data-a="goWorkout" aria-label="Wróć do treningu"><span class="mb-dot" aria-hidden="true"></span><span class="mb-k">Trening</span><span class="mb-t"><span class="mb-time"></span><span class="mb-s"></span></span>${CHEV.replace('<svg', '<svg class="chev"')}</button>`);
+    el = $('#minibar');
+  }
+  if (el.classList.contains('out')) { el.classList.remove('out'); pulse(el, 'in'); }
+  const x = wStats(S.active), sec = Math.max(0, (Date.now() - S.active.start) / 1000);
+  rollText(el.querySelector('.mb-time'), fmtTime(sec));
+  const st = x.sets ? ` · ${x.sets} ${plural(x.sets, 'seria', 'serie', 'serii')}` : '';
+  const s2 = el.querySelector('.mb-s');
+  if (s2.textContent !== st) s2.textContent = st;
+}
+// Poświata od miejsca dotyku (karty, przyciski); główny przycisk lekko pęcznieje — CSS .press
+const PRESS_SEL = '.btn, .pcard, .b3-stat, .tile, .list-row, .row-btn, .ms-card, .week-card, .chip, .minibar';
+let pressEl = null, pressT = 0;
+function unpress(now) {
+  if (!pressEl) return;
+  const el = pressEl;
+  pressEl = null;
+  clearTimeout(pressT);
+  if (now) el.classList.remove('press'); else pressT = setTimeout(() => el.classList.remove('press'), 110);
+}
+document.addEventListener('pointerdown', (e) => {
+  unpress(true);
+  const el = e.target.closest && e.target.closest(PRESS_SEL);
+  if (!el || el.disabled) return;
+  const r = el.getBoundingClientRect();
+  el.style.setProperty('--gx', Math.round(e.clientX - r.left) + 'px');
+  el.style.setProperty('--gy', Math.round(e.clientY - r.top) + 'px');
+  el.classList.add('press');
+  pressEl = el;
+}, { passive: true });
+document.addEventListener('pointerup', () => unpress(), { passive: true });
+document.addEventListener('pointercancel', () => unpress(true), { passive: true });
+document.addEventListener('scroll', () => unpress(true), { capture: true, passive: true });
 function autosize(el) {
   (el ? [el] : document.querySelectorAll('textarea.note')).forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
 }
@@ -1464,7 +1612,7 @@ const standalone = window.matchMedia('(display-mode: standalone)').matches || na
 
 function installHint() {
   if (!isIOS || standalone) return '';
-  return `<div class="banner info"><div class="grow"><b>Dodaj do ekranu głównego</b>Udostępnij → „Do ekranu początkowego”</div></div>`;
+  return `<div class="banner info"><div class="grow"><b>Dodaj do ekranu początkowego</b>Udostępnij → „Do ekranu początkowego”</div></div>`;
 }
 function backupBanner() {
   if (!backupDue()) return '';
@@ -1544,7 +1692,7 @@ function calendarDay(byDay) {
   if (!ws.length) return b + `<div class="card muted cal-none">${IC.moon}Bez treningu</div>`; // v2.0.9: stały księżyc (rysowany animacją był często niewidoczny — zostawało samo „z”, Greg: „jakiś błąd”)
   for (const w of ws) {
     const st = wStats(w), prs = (w.prs || []).length;
-    b += `<div class="list cal-w">${swRow('wk', `data-id="${w.id}"`, `<button class="list-row" data-a="openW" data-id="${w.id}"><div class="grow"><div class="t">${esc(wTitle(w))}</div><div class="s">${DF.time.format(w.start)}–${DF.time.format(w.end)} · ${dur(w.end - w.start)} · ${st.sets} ${plural(st.sets, 'seria', 'serie', 'serii')}${prs ? ` · ${IC.trophy} ${prs}` : ''}${w.strava && w.strava.hr ? ` · ♥ ${w.strava.hr}` : ''}</div></div>${CHEV}</button>`)}
+    b += `<div class="list cal-w">${swRow('wk', `data-id="${w.id}"`, `<button class="list-row" data-a="openW" data-id="${w.id}"><div class="grow"><div class="t">${esc(wTitle(w))}</div><div class="s">${DF.time.format(w.start)}–${DF.time.format(w.end)} · ${dur(w.end - w.start)} · ${st.sets} ${plural(st.sets, 'seria', 'serie', 'serii')}${prs ? ` · ${IC.trophy} ${prs}` : ''}${w.strava && w.strava.hr ? ` · ${hrBeat(w.strava.hr)}` : ''}</div></div>${CHEV}</button>`)}
       ${w.note ? `<div class="ex-block small muted">${IC.note} ${esc(w.note)}</div>` : ''}${w.items.map((it, i) => exBlock(w, it, i)).join('')}</div>`;
   }
   return b;
@@ -1575,7 +1723,7 @@ const VIEWS = {
       }
       const w = r.w;
       const st = wStats(w), prs = (w.prs || []).length, fd = foodDay(isoOf(w.start)); // v1.13.2: kcal z dnia treningu
-      b += swRow('wk', `data-id="${w.id}"`, `<button class="list-row" data-a="openW" data-id="${w.id}"><div class="grow"><div class="t">${esc(wTitle(w))}</div><div class="s">${esc(DF.day.format(w.start))} · ${dur(w.end - w.start)} · ${st.sets} ${plural(st.sets, 'seria', 'serie', 'serii')}${prs ? ` · ${IC.trophy} ${prs}` : ''}${w.strava && w.strava.hr ? ` · ${IC.heart} ${w.strava.hr}` : ''}</div>${fd && fd.kcal > 0 ? `<div class="s">${IC.food} ${fmt(fd.kcal, 0)} kcal${macroText(fd) ? ` · ${esc(macroText(fd))} g` : ''}</div>` : ''}</div>${CHEV}</button>`);
+      b += swRow('wk', `data-id="${w.id}"`, `<button class="list-row" data-a="openW" data-id="${w.id}"><div class="grow"><div class="t">${esc(wTitle(w))}</div><div class="s">${esc(DF.day.format(w.start))} · ${dur(w.end - w.start)} · ${st.sets} ${plural(st.sets, 'seria', 'serie', 'serii')}${prs ? ` · ${IC.trophy} ${prs}` : ''}${w.strava && w.strava.hr ? ` · ${hrBeat(w.strava.hr)}` : ''}</div>${fd && fd.kcal > 0 ? `<div class="s">${IC.food} ${fmt(fd.kcal, 0)} kcal${macroText(fd) ? ` · ${esc(macroText(fd))} g` : ''}</div>` : ''}</div>${CHEV}</button>`);
     }
     return { title: 'Historia', large: true, body: b + '</div>' };
   },
@@ -1596,8 +1744,9 @@ const VIEWS = {
     b += `<div class="list">${w.items.map((it, i) => exBlock(w, it, i)).join('')}</div>`;
     const gv = groupVolume([w]);
     if (gv.length > 1) b += `<div class="section-h">Partie</div>${groupVolList(gv)}`;
-    b += `<button class="btn btn-primary" data-a="repeat" data-id="${w.id}">Powtórz ten trening</button>`;
+    b += `<button class="btn btn-primary" data-a="repeat" data-id="${w.id}">Powtórz trening</button>`;
     if (w.items.length) b += `<button class="btn btn-gray" data-a="saveAsPlan" data-id="${w.id}">Zapisz jako plan</button>`;
+    if (w.items.length) b += `<button class="btn btn-gray" data-a="shareWorkout" data-id="${w.id}">Udostępnij jako obrazek</button>`;
     b += `<button class="btn btn-gray" data-a="stravaPaste" data-id="${w.id}">Wklej ze Stravy</button>`;
     b += `<button class="btn btn-gray" data-a="editW" data-id="${w.id}">Edytuj</button>`;
     b += `<button class="btn btn-danger" data-a="delW" data-id="${w.id}">Usuń trening</button>`;
@@ -1632,7 +1781,7 @@ const VIEWS = {
     const e = exById(v.id), type = e.type, rec = records(e.id, type), hist = exHistory(e.id);
     let b = `<p class="subtitle">${esc(e.group)} · ${esc(TYPES[type].label)}${e.custom ? ' · własne' : ''}</p>`;
     const goals = goalsOf(e.id); // v1.16: cele (od 2.3.0 kilka na ćwiczenie)
-    b += `<div class="list">${!RUNLIKE[type] ? `<button class="list-row" data-a="setupEdit" data-id="${e.id}"><div class="grow"><div class="t">Ustawienia stanowiska</div>${S.setup[e.id] ? `<div class="s">${esc(S.setup[e.id])}</div>` : ''}</div>${CHEV}</button>` : ''}${goals.map((g) => goalRow(e, g, `data-a="goalEdit" data-id="${e.id}" data-gid="${g.i}"`, `Cel: ${esc(goalLabel(e, g))}`)).join('')}${goals.length ? '' : `<button class="list-row" data-a="goalEdit" data-id="${e.id}"><div class="grow"><div class="t">Cel</div></div><div class="v muted">Ustaw</div>${CHEV}</button>`}</div>${goals.length ? `<button class="btn btn-tinted" data-a="goalEdit" data-id="${e.id}">＋ Dodaj cel</button>` : ''}`; // v1.12
+    b += `<div class="list">${!RUNLIKE[type] ? `<button class="list-row" data-a="setupEdit" data-id="${e.id}"><div class="grow"><div class="t">Ustawienia stanowiska</div>${S.setup[e.id] ? `<div class="s">${esc(S.setup[e.id])}</div>` : ''}</div>${PH[e.id] ? `<img class="setup-th" src="${PH[e.id]}" alt="">` : ''}${CHEV}</button>` : ''}${goals.map((g) => goalRow(e, g, `data-a="goalEdit" data-id="${e.id}" data-gid="${g.i}"`, `Cel: ${esc(goalLabel(e, g))}`)).join('')}${goals.length ? '' : `<button class="list-row" data-a="goalEdit" data-id="${e.id}"><div class="grow"><div class="t">Cel</div></div><div class="v muted">Ustaw</div>${CHEV}</button>`}</div>${goals.length ? `<button class="btn btn-tinted" data-a="goalEdit" data-id="${e.id}">＋ Dodaj cel</button>` : ''}`; // v1.12
     if (!hist.length) {
       b += emptyState('results', 'Brak wyników');
     } else {
@@ -1653,7 +1802,8 @@ const VIEWS = {
       const seg = defs.length > 1 ? `<div class="seg" role="tablist">${defs.map((d) => `<button class="${d === m ? 'on' : ''}" role="tab" aria-selected="${d === m}" data-a="metric" data-id="${e.id}" data-k="${d[0]}">${d[1]}</button>`).join('')}</div>` : '';
       const gts = goals.map((g) => ({ gm: goalMetric(e, g), g })).filter(({ gm, g }) => (gm.k === m[0] || (type === 'wr' && m[0] === 'maxw')) && !goalDoneW(e, g)).map(({ gm, g }) => ({ v: type === 'wr' && m[0] === 'maxw' ? g.w : gm.target, lo: gm.lo })), // 2.3.0: z kilku celów jeden — najbliższy
         gLine = gts.length ? (gts[0].lo ? Math.max(...gts.map((x) => x.v)) : Math.min(...gts.map((x) => x.v))) : null;
-      b += `<div class="section-h">Postęp</div><div class="card">${seg}${chart(series(e.id, m), m[4], 'Najlepiej', m[3] === 'min', gLine, { neutral: m[0] === 'e1rm' })}</div>`;
+      const stl = stallOf(e.id); // 2.7.0: znak zastoju
+      b += `<div class="section-h${stl ? ' sh-row' : ''}">Postęp${stl ? `<span class="stall-l">Zastój · ${stl.weeks} tyg.</span>` : ''}</div><div class="card">${seg}${chart(series(e.id, m), m[4], 'Najlepiej', m[3] === 'min', gLine, { neutral: m[0] === 'e1rm' })}</div>`;
       b += `<div class="section-h">Historia</div><div class="list">${hist.slice(0, 30).map(({ w, sets }) => `<button class="list-row" data-a="openW" data-id="${w.id}"><div class="grow"><div class="t">${esc(DF.day.format(w.start))}</div><div class="sets-ro">${setsText(sets, type)}</div></div>${CHEV}</button>`).join('')}</div>`;
     }
     if (e.custom) b += `<button class="btn btn-gray" data-a="editEx" data-id="${e.id}">Edytuj ćwiczenie</button><button class="btn btn-danger" data-a="delEx" data-id="${e.id}">Usuń ćwiczenie</button>`;
@@ -1684,41 +1834,32 @@ const VIEWS = {
       }).join('')}</div>`;
     }
     b += '<button class="btn btn-tinted" data-a="addMeas">＋ Dodaj pomiary</button>';
-    return { title: label, large: true, body: b, backLabel: 'Profil' };
+    return { title: label, large: true, body: b };
   },
-
-  me() {
-    // 2.4.0 (Greg: „przeprojektuj Profil, żeby było optymalniej”): od góry to, co sprawdzane najczęściej —
-    // podsumowanie, rekordy, ciało, jedzenie; potem ustawienia, kopia, o aplikacji i dodatki.
-    let b = updBanner() + backupBanner();
-    const totalSets = S.workouts.reduce((a, w) => a + wStats(w).sets, 0), first = S.workouts[S.workouts.length - 1];
-    b += `<div class="kv me-kv">
-      <div class="tile"><div class="k">Treningi</div><div class="v">${S.workouts.length}</div></div>
-      <div class="tile"><div class="k">Serie robocze</div><div class="v">${totalSets}</div></div>
-      <div class="tile"><div class="k">Rekordy</div><div class="v">${prCount()}</div></div>
-      <div class="tile"><div class="k">Od</div><div class="v me-since">${first ? esc(DF.dayY.format(first.start)) : '—'}</div></div></div>`;
-    b += recordsSection();
-    const bw = [...S.body].sort((a, c) => a.d.localeCompare(c.d));
-    const last = bw[bw.length - 1], prev = bw[bw.length - 2];
-    b += '<div class="section-h">Waga ciała</div><div class="card">';
-    if (last) {
-      const diff = prev ? last.kg - prev.kg : null;
-      b += `<div style="display:flex;align-items:baseline;gap:10px"><div style="font-size:28px;font-weight:700">${fmt(last.kg, 1)} kg</div>${diff != null && Math.abs(diff) >= 0.05 ? `<div class="muted">${diff > 0 ? '+' : '−'}${fmt(Math.abs(diff), 1)} kg</div>` : ''}</div>`;
-      b += `<div class="small muted" style="margin-bottom:8px">${esc(DF.dayY.format(dayT(last.d)))}</div>`;
+  // 2.7.0 (Greg): waga i jedzenie przeniesione z Profilu — otwierane z karty Ciała
+  weight() {
+    const bw = [...S.body].sort((a, c) => a.d.localeCompare(c.d)), wt = weightTrend();
+    let b = '<div class="card">';
+    if (wt) {
+      const d = wt.diff;
+      b += `<div class="big-v"><span class="num">${fmt(wt.last.kg, 1)}</span><small> kg</small>${d != null && Math.abs(d) >= 0.05 ? `<span class="muted"> ${d > 0 ? '+' : '−'}${fmt(Math.abs(d), 1)} kg · ${wt.days} ${plural(wt.days, 'dzień', 'dni', 'dni')}</span>` : ''}</div>`;
+      b += `<div class="small muted" style="margin-bottom:8px">${esc(DF.dayY.format(dayT(wt.last.d)))}</div>`;
       if (bw.length > 1) b += chart(bw.map((x) => ({ t: dayT(x.d), v: x.kg })), 'kg', 'Najwięcej', false, null, { neutral: true });
-    } else {
-      b += `<div class="empty-in">${emptyIcon('weight', 'sm')}<p class="muted">Brak pomiarów</p></div>`;
-    }
+    } else b += `<div class="empty-in">${emptyIcon('weight', 'sm')}<p class="muted">Brak pomiarów</p></div>`;
     b += '<button class="btn btn-tinted" data-a="addBody">＋ Dodaj pomiar</button></div>';
-    if (bw.length) b += `<div class="list">${bw.slice(-3).reverse().map((x) => swRow('bw', `data-d="${x.d}"`, `<button class="list-row" data-a="bodyMenu" data-d="${x.d}"><div class="grow">${esc(DF.dayY.format(dayT(x.d)))}</div><div class="v">${fmt(x.kg, 1)} kg</div></button>`)).join('')}</div>`;
+    if (bw.length) b += `<div class="section-h">Historia</div><div class="list">${bw.slice().reverse().map((x) => swRow('bw', `data-d="${x.d}"`, `<button class="list-row" data-a="bodyMenu" data-d="${x.d}"><div class="grow">${esc(DF.dayY.format(dayT(x.d)))}</div><div class="v">${fmt(x.kg, 1)} kg</div></button>`)).join('')}</div>`;
+    return { title: 'Waga', large: true, body: b };
+  },
+  food() { return { title: 'Jedzenie', large: true, body: foodSection(true) }; },
 
-    b += measSection();
-    b += foodSection();
-
+  // 2.7.0: dawny Profil → Ustawienia pod zębatką (Profil = statystyki, profile.js); waga, pomiary i jedzenie są w Ciele
+  settings() {
+    let b = '';
     b += `<div class="section-h">Ustawienia</div><div class="list"><button class="list-row" data-a="weekGoal"><div class="grow"><div class="t">Cel tygodnia</div></div><div class="muted">${S.weekGoal} ${plural(S.weekGoal, 'dzień', 'dni', 'dni')}</div>${CHEV}</button></div>`;
 
     b += `<div class="section-h">Kopia zapasowa</div><div class="card"><p>${S.lastBackup ? `Ostatnia: <b>${esc(DF.dayY.format(Date.parse(S.lastBackup)))}</b> (${daysAgoText(Date.parse(S.lastBackup))})` : 'Brak kopii'}</p>
-      <div class="btn-row"><button class="btn btn-tinted" data-a="quickBackup">Zrób kopię</button><button class="btn btn-gray" data-a="restore">Przywróć</button></div></div>`;
+      <div class="btn-row"><button class="btn btn-tinted" data-a="quickBackup">Zrób kopię</button><button class="btn btn-gray" data-a="restore">Przywróć</button></div></div>
+      <div class="list"><button class="list-row" data-a="localCopies"><div class="grow"><div class="t">Kopie w telefonie</div><div class="s">ostatnie 7 dni, zapisywane same</div></div>${CHEV}</button>${badgeOk() ? `<button class="list-row" data-a="badgeOn"><div class="grow"><div class="t">Kropka na ikonie</div><div class="s">trening w toku albo kopia starsza niż 7 dni</div></div><div class="muted">${Notification.permission === 'granted' ? 'Włączona' : 'Wyłączona'}</div>${CHEV}</button>` : ''}</div>`;
 
     b += `<div class="section-h">O aplikacji</div><button class="card brand-card" data-a="checkUpdate" aria-label="Siłka, wersja ${VERSION}. Sprawdź aktualizację"><svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="lg-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2C2C2E"/><stop offset="1" stop-color="#050505"/></linearGradient><linearGradient id="lg-r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D4FF3B"/><stop offset="1" stop-color="#30D158"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#lg-bg)"/><circle cx="512" cy="512" r="330" fill="none" stroke="#1E3B14" stroke-width="118"/><path d="M512 182 A330 330 0 1 1 198.1 410.0" fill="none" stroke="url(#lg-r)" stroke-width="118" stroke-linecap="round"/><g transform="translate(512 512) scale(0.46)" fill="#fff"><rect x="-420" y="-35" width="840" height="70" rx="35"/><rect x="-322" y="-165" width="72" height="330" rx="24"/><rect x="-388" y="-115" width="56" height="230" rx="20"/><rect x="250" y="-165" width="72" height="330" rx="24"/><rect x="332" y="-115" width="56" height="230" rx="20"/></g></svg><div class="grow"><div class="brand-name">Siłka</div><div class="small muted">Wersja ${VERSION}</div></div><span class="upd small ${updReady != null ? 'new' : 'muted'}" aria-live="polite">${updReady != null ? 'Uaktualnij' : 'Sprawdź'}</span>${CHEV}</button>`;
     if (persisted === false) b += '<div class="list"><div class="list-row"><div class="grow">Trwałe przechowywanie</div><div class="v">niepotwierdzone</div></div></div>'; // pokazuję tylko, gdy coś jest nie tak
@@ -1729,7 +1870,7 @@ const VIEWS = {
     b += `<div class="section-h">Dodatki</div><div class="list">${scs.map((f) => { const st = scState(f.k); return `<a class="list-row sc-get" href="${scUrl(f)}" download="${esc(f.name)}.shortcut" data-a="scGet" data-k="${f.k}" aria-label="${st ? `${f.name}, ${st.ok ? 'masz już' : 'pobrany'}` : `Pobierz Skrót ${f.name}`}"><span class="sc-ic" aria-hidden="true">${f.ic}</span><div class="grow"><div class="t">${scLabel(f.name)}</div>${st ? `<div class="s sc-have">✓ ${st.ok ? 'Masz już' : 'Pobrany'}${st.t ? ` · ${esc(daysAgoText(st.t))}` : ''}</div>` : `<div class="s">${f.sub}</div>`}</div><span class="row-btn${st ? ' gray' : ''}">${st ? 'Ponownie' : 'Pobierz'}</span></a>`; }).join('')}</div>`;
     if (need) b += '<p class="section-f">Pobierz → Dodaj skrót. Zrzut: Ustawienia → Dostępność → Dotyk → Stuknięcie w tył → Dwukrotne stuknięcie → Zrzuty ze Stravy i Fitatu.</p>';
     b += '<p class="section-f credit">Model ciała: BodyParts3D, © The Database Center for Life Science, CC BY 4.0 (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">licencja</a>), zmodyfikowany.</p>';
-    return { title: 'Profil', large: true, body: b };
+    return { title: 'Ustawienia', large: true, body: b };
   },
 };
 
@@ -1743,7 +1884,6 @@ function recentPRs(n = Infinity) { // pobite rekordy, najnowsze pierwsze (S.work
   }
   return out;
 }
-const prCount = () => S.workouts.reduce((a, w) => a + (w.prs || []).length, 0);
 function bestResults() { // najlepszy wynik każdego ćwiczenia (główna miara rodzaju), od najświeższego
   const ids = [...new Set(S.workouts.flatMap((w) => w.items.map((it) => it.exId)))], out = [];
   for (const id of ids) {
@@ -1757,12 +1897,6 @@ function bestResults() { // najlepszy wynik każdego ćwiczenia (główna miara 
   return out.sort((a, b) => b.t - a.t);
 }
 const prRow = (x) => `<button class="list-row" data-a="openEx" data-id="${x.exId || x.id}"><span class="pr-ic" aria-hidden="true">${IC.trophy}</span><div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.what)}</div></div><div class="v small">${esc(scDate(x.t))}</div>${CHEV}</button>`;
-function recordsSection() {
-  const n = prCount(), last = recentPRs(3);
-  let b = '<div class="section-h">Rekordy</div>';
-  if (!last.length) return b + `<div class="card"><div class="empty-in">${emptyIcon('results', 'sm')}<p class="muted">Brak rekordów</p></div></div>`;
-  return b + `<div class="list">${last.map(prRow).join('')}<button class="list-row" data-a="openRecords"><div class="grow">Wszystkie rekordy</div><div class="v">${n}</div>${CHEV}</button></div>`;
-}
 
 // 2.6.0 (Greg): rekordy na powtórzenia — najcięższa prawdziwa seria robocza z co najmniej N powtórzeniami
 // (100 × 5 to też najlepsze „na 3”, jeśli nic cięższego na 3 nie było). Remis — wcześniejsza seria.
@@ -1784,7 +1918,7 @@ function repMaxSection(exId) {
 // 2.6.0 (Greg): siła ogólna — suma najlepszych wyników trzech głównych bojów do danego dnia (rośnie przy każdym rekordzie boju).
 // Liczą się boje, które Greg w ogóle robił; wykres zaczyna się, gdy każdy z nich ma wynik.
 const BIG3 = [['Przysiad', ['squat']], ['Wyciskanie', ['bench-press']], ['Martwy ciąg', ['deadlift', 'sumo-deadlift']]];
-const TOTAL_M = [['e1rm', 'Szac. 1RM', (s) => e1rm(s.w, s.r)], ['maxw', 'Max ciężar', wPos]];
+const TOTAL_M = [['e1rm', 'Szac. 1RM', (s) => e1rm(s.w, s.r)], ['maxw', 'Maks. ciężar', wPos]];
 function totalSeries(fn) {
   const ws = S.workouts.slice().sort((a, b) => a.start - b.start), best = BIG3.map(() => 0), pts = [];
   const val = (w, ids) => w.items.reduce((a, it) => (ids.includes(it.exId) ? it.sets.reduce((c, s) => (working(s, 'wr') ? Math.max(c, fn(s) || 0) : c), a) : a), 0);
@@ -1837,21 +1971,6 @@ function groupMeasCard(g) {
   if (lr) b += `<div class="seg" role="tablist">${[['L', 'Lewa'], ['R', 'Prawa']].map(([s, t]) => `<button class="${s === side ? 'on' : ''}" role="tab" aria-selected="${s === side}" data-a="measSide" data-k="${k}" data-s="${s}">${t}</button>`).join('')}</div>`;
   b += arr.length ? chart(arr.map((x) => ({ t: dayT(x.d), v: x.v })), 'cm', 'Najwięcej', false, null, { neutral: true }) : emptyChart();
   b += `</div><div class="list"><button class="list-row" data-a="openMeas" data-k="${k}"><div class="grow">Wszystkie pomiary</div>${CHEV}</button></div>`;
-  return b;
-}
-function measSection() {
-  let b = '<div class="section-h">Pomiary ciała</div>';
-  if (!S.meas.length) {
-    return b + `<div class="card"><div class="empty-in">${emptyIcon('meas', 'sm')}<p class="muted">Brak pomiarów</p></div><button class="btn btn-tinted" data-a="addMeas">＋ Dodaj pomiary</button></div>`; // 2.2.3: jak „Waga ciała”
-  }
-  const last = S.meas[S.meas.length - 1];
-  b += `<div class="list">${MEAS.map(([k, label, lr]) => {
-    const t = measValText(k, lr);
-    if (!t) return '';
-    return `<button class="list-row" data-a="openMeas" data-k="${k}"><div class="grow"><div class="t">${esc(label)}</div>${t.df ? `<div class="s">${esc(t.df)}</div>` : ''}</div><div class="v">${esc(t.v)}</div>${CHEV}</button>`;
-  }).join('')}</div>`;
-  b += `<p class="section-f">Ostatni pomiar: ${esc(DF.dayY.format(dayT(last.d)))}</p>`;
-  b += '<button class="btn btn-tinted" data-a="addMeas">＋ Dodaj pomiary</button>';
   return b;
 }
 
@@ -1965,6 +2084,7 @@ const IC = {
   food: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.8 1.8v4.3a1.7 1.7 0 0 0 3.4 0V1.8M5.5 1.8v12.4M12 14.2V1.8c-1.7.7-2.6 2.5-2.6 4.8v2.5H12"/></svg>',
   trophy: '<svg class="ic ic-gold" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.7 2h6.6v3.7a3.3 3.3 0 0 1-6.6 0zM4.7 3.3H2.5v.9a2.3 2.3 0 0 0 2.3 2.3M11.3 3.3h2.2v.9a2.3 2.3 0 0 1-2.3 2.3M8 9v2.4M5.5 14h5M6.4 14l.4-2.6h2.4l.4 2.6"/></svg>',
   up: '<svg class="ic ic-acc" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.8 11.6l4.1-4.1 3 3 5.3-5.6M10.2 4.9h4v4"/></svg>',
+  camera: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.3h2.7l1.2-1.8h4.2l1.2 1.8H14v7.4H2z"/><circle cx="8" cy="8.9" r="2.3"/></svg>',
   note: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.8" y="2.2" width="10.4" height="11.6" rx="2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3"/></svg>',
   gear: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.3"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>',
   moon: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.2a5.9 5.9 0 1 0 3.2 9.4A5.2 5.2 0 0 1 10.6 2.2z"/></svg>',
@@ -2051,7 +2171,7 @@ function placeChartHaps() {
 }
 function hapTaps() {
   placeChartHaps();
-  document.querySelectorAll('.tabbar button, [data-a="start"], [data-a="planStart"], [data-a="startFromBody"], [data-a="finish"]').forEach((b) => {
+  document.querySelectorAll('.tabbar button, [data-a="start"], [data-a="planStart"], [data-a="startFromBody"], [data-a="finish"], .b3-seg button').forEach((b) => {
     if (!b.querySelector(':scope > .hap-tap')) b.insertAdjacentHTML('beforeend', HAP_TAP);
   });
 }
@@ -2090,7 +2210,8 @@ function itemCard(w, it, i, mode = 'active') {
   // v1.12: zakres powtórzeń z planu (np. 8–12) obok nazwy i stałe ustawienia maszyny nad podpowiedziami.
   const warm = active && itemType(it) === 'wr' && !it.sets.some((s) => s.warm) ? `<button class="rest-chip warm-chip" data-a="warmAdd" data-i="${i}">＋ Rozgrzewka</button>` : ''; // v2.0.23 (wybór Grega)
   const goal = it.lo ? `<span class="goal-chip" aria-label="Cel: ${it.lo}–${it.hi} powtórzeń">${it.lo}–${it.hi} powt.</span>` : '';
-  const setup = S.setup[e.id] ? `<button class="ex-hint setup" data-a="setupEdit" data-id="${e.id}" aria-label="Ustawienia stanowiska: ${esc(S.setup[e.id])} — zmień">${IC.gear}<span>${esc(S.setup[e.id])}</span></button>` : '';
+  const stx = S.setup[e.id] || (PH[e.id] ? 'Zdjęcie stanowiska' : '');
+  const setup = stx ? `<button class="ex-hint setup" data-a="setupEdit" data-id="${e.id}" aria-label="Ustawienia stanowiska: ${esc(stx)} — zmień">${PH[e.id] ? IC.camera : IC.gear}<span>${esc(stx)}</span>${PH[e.id] ? `<img class="setup-th sm" src="${PH[e.id]}" alt="">` : ''}</button>` : '';
   return `<section class="excard${it.sup ? ' sup' : ''}" data-ex="${e.id}">
     ${firstSup ? `<div class="sup-label">Superseria ${it.sup}</div>` : ''}
     <header><button class="ex-name" data-a="openEx" data-id="${e.id}">${esc(e.name)}</button><button class="icon-btn" data-a="itemMenu" data-i="${i}" aria-label="Opcje ćwiczenia">⋯</button></header>
@@ -2177,6 +2298,7 @@ function closeSheet() {
   // v1.7: najpierw zdejmij klawiaturę/dyktowanie z pola w arkuszu, potem usuń arkusz i wyrównaj widok (iPhone potrafi zostawić przesunięty ekran).
   const a = document.activeElement;
   if (a && a.blur && $('#sheet-root').contains(a)) a.blur();
+  phDrop(); // 6f: niezapisany podgląd zdjęcia
   sheet = null; renderSheet();
   if (window.visualViewport && visualViewport.offsetTop > 0) setTimeout(() => window.scrollTo(window.scrollX, window.scrollY), 60);
 }
@@ -2249,7 +2371,13 @@ function renderSheet() {
   fitKeyboard(); // 2.2.3: klawiatura już otwarta (przerysowanie, kolejne okno) → od razu nad nią
 }
 // v2.0: strona pod oknem niedostępna dla VoiceOvera i dotyku
-function setInert(on) { for (const id of ['nav', 'main', 'tabbar', 'rest']) { const e = document.getElementById(id); if (e) e.inert = on; } }
+// 2.7.0 (Greg: „ikonka tętna pod treningiem — może jakoś animować”): serce bije w rytmie średniego tętna tego
+// treningu — kilka uderzeń, gdy wiersz się pojawia (przejście ekranu albo nowe okno), potem spokój (CSS .hr-b)
+function hrBeat(hr, icOnly) {
+  const bpm = Math.max(40, Math.min(200, +hr || 0));
+  return `<span class="hr-b" style="--hb:${(60 / bpm).toFixed(3)}s">${IC.heart}</span>${icOnly ? '' : ` ${hr}`}`;
+}
+function setInert(on) { for (const id of ['nav', 'main', 'tabbar', 'rest', 'minibar']) { const e = document.getElementById(id); if (e) e.inert = on; } }
 // v2.0: pytanie w stylu aplikacji (menu akcji) zamiast systemowego okienka z adresem strony
 function ask(title, label, run, destructive = true, hap = false) { menuAt = null; actionSheet(title, [{ label, destructive, run, hap }]); }
 
@@ -2258,7 +2386,7 @@ const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-
 const STAGGER = [0, 40, 75, 105, 130, 152, 170, 185, 197, 207]; // ms — odstępy maleją, całość < 0,25 s
 function motionIn(m, kind) {
   if (kind === 'tab') [...m.children].slice(0, STAGGER.length).forEach((el, i) => el.style.setProperty('--d', STAGGER[i] + 'ms'));
-  if (!reduceMotion()) m.querySelectorAll('.tile .v').forEach(countUp);
+  if (!reduceMotion()) m.querySelectorAll('.tile .v, .cu').forEach(countUp); // 2.7.0: też liczby kart Profilu i Ciała
 }
 // v2.2.0 (Greg): „Rozpocznij trening” / „Start” rozrasta się w ekran treningu; ćwiczenia wchodzą po kolei (przejście 'tab').
 function growFrom(el) {
@@ -2279,10 +2407,12 @@ function sheetIn(ov) {
     el.style.setProperty('--d', Math.round(t) + 'ms'); t += gap; gap = Math.max(34, gap * 0.82);
   });
   if (ov.querySelector('.summary-hero') && !reduceMotion()) ov.querySelectorAll('.tile .v').forEach(countUp);
-  if (ov.querySelector('.summary-hero.party')) setTimeout(() => { // v2.0.2: iskry razem z ikoną pucharu/celu
-    const h = ov.isConnected && $('.summary-hero', ov);
-    if (h) burst(() => { if (!h.isConnected) return null; const r = h.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, { n: 60, speed: 8, from: 36, life: 650 });
-  }, 640);
+  if (ov.querySelector('.summary-hero.party') && !ui.msHold) setTimeout(() => summaryParty(ov), 640); // v2.0.2: iskry razem z ikoną pucharu/celu
+}
+// 2.7.0: przy kamieniu milowym iskry podsumowania czekają, aż karta kamienia zjedzie do Profilu
+function summaryParty(ov) {
+  const h = ov && ov.isConnected && $('.summary-hero.party', ov);
+  if (h) burst(() => { if (!h.isConnected) return null; const r = h.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, { n: 60, speed: 8, from: 36, life: 650 });
 }
 // Liczby w kafelkach odliczają od zera (raz, przy wejściu na ekran).
 const NF = {};
@@ -2834,6 +2964,7 @@ const SHEETS = {
     ${goals.length ? `<div class="section-h" style="margin-left:4px">Cel osiągnięty</div><div class="list rec">${goals.map(([e, g]) => `<div class="list-row"><div class="grow"><div class="t">${esc(e.name)}</div><div class="s">${esc(goalLabel(e, g))}</div></div></div>`).join('')}</div>` : ''}
     ${prs.length ? `<div class="section-h" style="margin-left:4px">Nowe rekordy</div><div class="list rec">${prGroups(prs).map((g) => `<div class="list-row"><div class="grow"><div class="t">${esc(g.name)}</div>${g.items.map((p) => `<div class="s">${esc(p.what)}: ${esc(p.v)}${p.old ? ` (było ${esc(p.old)})` : ''}</div>`).join('')}</div></div>`).join('')}</div>` : ''}
     <button class="btn btn-primary" data-a="closeSheet">Gotowe</button>
+    <button class="btn btn-gray" data-a="shareWorkout" data-id="${w.id}">Udostępnij jako obrazek</button>
     ${backed ? '<p class="center small muted backed">✓ Zapisano kopię</p>' : '<button class="btn btn-tinted" data-a="quickBackup">Zrób kopię</button>'}</div></div>`;
   },
   weekgoal: () => sheetWrap('Cel tygodnia', `<p class="small muted" style="margin:0 4px 10px">Dni z treningiem od poniedziałku do niedzieli</p>
@@ -2848,7 +2979,8 @@ const SHEETS = {
   setup: () => `<div class="sheet" role="dialog" aria-modal="true" aria-label="Ustawienia stanowiska"><div class="grabber"></div>
     <div class="sheet-head"><button class="nav-btn" data-a="closeSheet" style="justify-self:start">Anuluj</button><h2>Ustawienia stanowiska</h2><button class="nav-btn bold" data-a="setupSave" style="justify-self:end">Zapisz</button></div>
     <p class="small muted" style="margin:0 4px 10px">${esc(exById(sheet.exId).name)}</p>
-    <label class="field"><span>Np. siedzisko 4, oparcie 2</span><input id="setup-in" value="${esc(S.setup[sheet.exId] || '')}" maxlength="80" autocomplete="off" enterkeyhint="done"></label></div>`,
+    <label class="field"><span>Np. siedzisko 4, oparcie 2</span><input id="setup-in" value="${esc(sheet.txt != null ? sheet.txt : S.setup[sheet.exId] || '')}" maxlength="80" autocomplete="off" enterkeyhint="done"></label>
+    ${setupPhoto()}</div>`,
 };
 
 // ---------- Trening: operacje ----------
@@ -2952,7 +3084,7 @@ async function restoreFile(f) {
   const when = o.exportedAt ? DF.dayY.format(Date.parse(o.exportedAt)) : 'nieznanej daty';
   ask(`Przywrócić kopię z ${when}?\n${ws.length} ${plural(ws.length, 'trening', 'treningi', 'treningów')} · obecne dane zostaną zastąpione`, 'Przywróć kopię', () => applyRestore(o, ws), false);
 }
-function applyRestore(o, ws) {
+function applyRestore(o, ws, local = false) {
   S.workouts = ws;
   S.custom = migrateGroups(o.data.custom);
   S.body = Array.isArray(o.data.body) ? o.data.body.filter((x) => x && x.d && Number.isFinite(x.kg)) : [];
@@ -2966,11 +3098,119 @@ function applyRestore(o, ws) {
   if (o.data.stack) S.stack = cleanStack(o.data.stack);
   if (o.data.goals) S.goals = cleanGoals(o.data.goals); // v1.16 — starsze kopie: cele zostają obecne
   if (o.data.weekGoal) S.weekGoal = cleanWeekGoal(o.data.weekGoal); // v2.0.1
-  S.lastBackup = o.exportedAt || null;
+  if (!local) S.lastBackup = o.exportedAt || null; // 2.7.0: kopia z telefonu nie udaje kopii w plikach
   EXMAP = null; sortW(); recomputeAllPRs(); save();
   nav.stacks[nav.tab] = []; render(true);
   toast('Przywrócono kopię');
 }
+
+// ---------- 2.7.0 (6f): zdjęcie ustawień stanowiska ----------
+// Tylko w telefonie (IndexedDB „silka-photos”, klucz = id ćwiczenia, JPEG do 1280 px) — nie trafia do kopii do plików
+// (kopia zostaje lekka). W oknie zmiany czekają w `sheet` (ph: adres podglądu, '' = do usunięcia) aż do „Zapisz”.
+const PH = {}; // id ćwiczenia → adres zdjęcia w pamięci
+function phRun(mode, fn) {
+  return new Promise((ok, no) => {
+    if (!window.indexedDB) { no(new Error('brak IndexedDB')); return; }
+    const r = indexedDB.open('silka-photos', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('ph');
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => {
+      const db = r.result, t = db.transaction('ph', mode), req = fn(t.objectStore('ph'));
+      t.oncomplete = () => { db.close(); ok(req && 'result' in req ? req.result : undefined); };
+      t.onerror = t.onabort = () => { db.close(); no(t.error); };
+    };
+  });
+}
+async function phLoad() {
+  try {
+    const keys = (await phRun('readonly', (st) => st.getAllKeys())).map(String);
+    for (const k of keys) { const b = await phRun('readonly', (st) => st.get(k)); if (b instanceof Blob) PH[k] = URL.createObjectURL(b); }
+    if (keys.length && nav.tab !== 'body') render();
+  } catch (e) { /* brak IndexedDB — bez zdjęć */ }
+}
+async function phPut(id, blob) {
+  if (blob) await phRun('readwrite', (st) => st.put(blob, id)); else await phRun('readwrite', (st) => st.delete(id));
+  if (PH[id]) URL.revokeObjectURL(PH[id]);
+  if (blob) PH[id] = URL.createObjectURL(blob); else delete PH[id];
+}
+// Zdjęcie z aparatu albo biblioteki → JPEG do 1280 px dłuższego boku (ok. 0,1–0,3 MB), obrót wg aparatu robi przeglądarka
+async function phShrink(file) {
+  const MAX = 1280;
+  let src;
+  try { src = await createImageBitmap(file); } catch (e) {
+    src = await new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); no(new Error('obraz')); }; im.src = u; });
+  }
+  const w = src.width || src.naturalWidth, h = src.height || src.naturalHeight, k = Math.min(1, MAX / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  if (src.close) src.close();
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('jpeg'))), 'image/jpeg', 0.8));
+}
+function setupPhoto() {
+  const ph = sheet.ph !== undefined ? sheet.ph : PH[sheet.exId] || '';
+  if (!ph) return `<button class="btn btn-tinted setup-ph-add" data-a="phPick">${IC.camera}<span>Zdjęcie stanowiska</span></button>`;
+  return `<button class="setup-ph" data-a="phView" aria-label="Zdjęcie stanowiska — powiększ"><img src="${ph}" alt=""></button>
+    <div class="setup-ph-acts"><button class="btn btn-tinted" data-a="phPick">Zmień zdjęcie</button><button class="btn btn-tinted btn-danger" data-a="phDel">Usuń zdjęcie</button></div>`;
+}
+function setupKeep() { const el = $('#setup-in'); if (el && sheet) sheet.txt = el.value; }
+function phDrop() { if (sheet && sheet.phNew) { const u = sheet.phNew; sheet.phNew = null; setTimeout(() => URL.revokeObjectURL(u), 500); } }
+
+// ---------- 2.7.0: codzienna kopia w telefonie (IndexedDB, 7 ostatnich dni) ----------
+// Chroni przed pomyłką (usunięty trening, zła kopia) — nie przed usunięciem ikony (iOS czyści wtedy też IndexedDB),
+// dlatego „Zrób kopię” do plików zostaje. Zapis przy starcie i przy wyjściu z aplikacji; jedna kopia na dzień.
+const LDB_KEEP = 7;
+function ldbOpen() {
+  return new Promise((ok, no) => {
+    if (!window.indexedDB) { no(new Error('brak IndexedDB')); return; }
+    const r = indexedDB.open('silka-copies', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('days');
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  });
+}
+async function ldbRun(mode, fn) {
+  const db = await ldbOpen();
+  return new Promise((ok, no) => {
+    const t = db.transaction('days', mode), req = fn(t.objectStore('days'));
+    t.oncomplete = () => { db.close(); ok(req && 'result' in req ? req.result : undefined); };
+    t.onerror = t.onabort = () => { db.close(); no(t.error); };
+  });
+}
+let ldbBusy = false;
+async function dailyCopy() {
+  if (ldbBusy || (!S.workouts.length && !S.body.length && !S.meas.length)) return;
+  ldbBusy = true;
+  const json = backupJSON(), day = isoOf(Date.now()); // przed pierwszym await — stan z tej chwili
+  try {
+    await ldbRun('readwrite', (st) => st.put(json, day));
+    const keys = (await ldbRun('readonly', (st) => st.getAllKeys())).map(String).sort();
+    const old = keys.slice(0, Math.max(0, keys.length - LDB_KEEP));
+    if (old.length) await ldbRun('readwrite', (st) => { old.forEach((k) => st.delete(k)); return null; });
+  } catch (e) { /* brak IndexedDB (np. tryb prywatny) — zostaje kopia do plików */ }
+  ldbBusy = false;
+}
+async function localCopies() {
+  let keys = [];
+  try { keys = (await ldbRun('readonly', (st) => st.getAllKeys())).map(String).sort().reverse(); } catch (e) { /* brak */ }
+  const today = isoOf(Date.now()), rows = [];
+  for (const k of keys.filter((x) => x !== today)) {
+    try {
+      const o = JSON.parse(await ldbRun('readonly', (st) => st.get(k)));
+      if (o && o.app === 'greg-gym' && o.data && Array.isArray(o.data.workouts)) rows.push({ k, o });
+    } catch (e) { /* uszkodzona — pomijam */ }
+  }
+  return rows;
+}
+function copyLabel(k) {
+  const d = Math.round((dayT(isoOf(Date.now())) - dayT(k)) / 864e5);
+  return d === 1 ? 'Wczoraj' : `${DF.dayY.format(dayT(k))}`;
+}
+// Kropka na ikonie (Badging API; iPhone: aplikacja z ekranu głównego + zgoda na powiadomienia):
+// trening w toku albo kopia do plików starsza niż 7 dni.
+function appBadge() {
+  if (!('setAppBadge' in navigator)) return;
+  try { (S.active || backupDue() ? navigator.setAppBadge() : navigator.clearAppBadge()).catch(() => {}); } catch (e) { /* brak */ }
+}
+const badgeOk = () => 'setAppBadge' in navigator && 'Notification' in window;
 
 // ---------- Bieg ze Stravy (v1.10) ----------
 // Strava i Garmin Connect zapisują treningi w Zdrowiu. Skrót „Bieg do GREG Gym” czyta treningi z 14 dni i kopiuje tekst:
@@ -3256,7 +3496,7 @@ function stravaCard(w) {
   if (!s) return '';
   const top = [s.hr ? `<b>${s.hr}</b> śr.` : '', s.hrx ? `${s.hrx} maks.` : ''].filter(Boolean).join(' · ');
   const sub = ['Strava', s.t ? fmtTime(s.t) : '', s.km ? `${fmt(s.km, 2)} km` : '', s.kcal ? `${fmt(s.kcal, 0)} kcal` : ''].filter(Boolean).join(' · ');
-  return `<div class="card">${top ? `<div class="hr-h"><span class="hr-ic">♥</span> ${top} BPM</div>` : ''}<div class="small muted hr-sub">${esc(sub)}</div>${s.pts && s.pts.length > 2 ? hrChart(s.pts, s.t || (w.end - w.start) / 1000, s.hr) : ''}</div>`;
+  return `<div class="card">${top ? `<div class="hr-h">${hrBeat(s.hr, true)} ${top} BPM</div>` : ''}<div class="small muted hr-sub">${esc(sub)}</div>${s.pts && s.pts.length > 2 ? hrChart(s.pts, s.t || (w.end - w.start) / 1000, s.hr) : ''}</div>`;
 }
 
 // ---------- Jedzenie z Fitatu (v1.13, v1.14) ----------
@@ -3311,6 +3551,10 @@ function parseFitatuText(txt) {
     c: n(last(/W[eę]g[l1i|]\.?\s*[:.]?\s*(\d{1,4}(?:[.,]\d)?)/gi)),
   };
   if (kt) r.kt = cleanNum(kt[1]);
+  // 2.7.0: zakresy makro z Fitatu („Białka 81 /76–127 g”) — zapisuję górną granicę (limit paska)
+  const rg = (lab) => last(new RegExp(lab + '\\s*[:.]?\\s*\\d{1,4}(?:[.,]\\d)?\\s*\\/\\s*\\d{1,4}\\s*[-–—]\\s*(\\d{1,4})\\s*g', 'gi'));
+  const pg = rg('Bia[łlt1i|]k[aio]?'), fg = rg('T[łlt1i|]\\.?'), cg = rg('W[eę]g[l1i|]\\.?');
+  if (pg) r.pg = cleanNum(pg[1]); if (fg) r.fg = cleanNum(fg[1]); if (cg) r.cg = cleanNum(cg[1]);
   return r.kcal != null || r.p != null ? r : null;
 }
 // Dni z Fitatu nadpisują te same dni (dziś rośnie w ciągu dnia). Waga: nowe dni dopisuje, wpisów ręcznych nie zmienia.
@@ -3349,7 +3593,7 @@ function foodLoad(txt) {
 // Arkusz dnia: odczytane liczby do sprawdzenia albo poprawka zapisanego dnia.
 function openFoodForm(v) {
   const old = foodDay(v.d);
-  openSheet({ type: 'foodform', d: v.d, kcal: v.kcal ?? null, p: v.p ?? null, f: v.f ?? null, c: v.c ?? null, kt: v.kt ?? (old && old.g) ?? null, had: !!old && !v.edit, edit: !!v.edit });
+  openSheet({ type: 'foodform', d: v.d, kcal: v.kcal ?? null, p: v.p ?? null, f: v.f ?? null, c: v.c ?? null, kt: v.kt ?? (old && old.g) ?? null, pg: v.pg ?? (old && old.pg) ?? null, fg: v.fg ?? (old && old.fg) ?? null, cg: v.cg ?? (old && old.cg) ?? null, had: !!old && !v.edit, edit: !!v.edit });
 }
 // v1.16: pola arkusza celu → sheet.g (zostają po przełączeniu 1/5/10 km).
 function goalRead() {
@@ -3371,6 +3615,7 @@ function foodFormSave() {
   for (const k of ['p', 'f', 'c']) { const v = val(k); if (v != null && v >= 0 && v <= 3000) x[k] = Math.round(v); }
   const old = S.food.find((y) => y.d === d), g = (sheet && sheet.kt) || (old && old.g); // v2.0.11: cel kcal z Fitatu („/ 2547 kcal”)
   if (g > 0 && g <= 15000) x.g = Math.round(g);
+  for (const k of ['pg', 'fg', 'cg']) { const v = (sheet && sheet[k]) || (old && old[k]); if (v > 0 && v <= 3000) x[k] = Math.round(v); }
   S.food = S.food.filter((y) => y.d !== d);
   S.food.push(x); S.food.sort((a, c) => a.d.localeCompare(c.d));
   save(); closeSheet(); render(); toast('Zapisano');
@@ -3465,9 +3710,9 @@ function foodChart(mk = 'kcal') {
   </svg>
   <div class="legend"><span><i style="background:#B5F23D"></i>Trening</span><span><i style="background:#5A5A5E"></i>Wolne</span>${bw.length ? '<span><i style="background:#F2F2F7"></i>Waga</span>' : ''}${pmin ? `<span><i style="background:rgba(235,235,245,.6);height:2px;border-radius:0;vertical-align:3px"></i>${fmt(PROT_LO, 1)} g/kg</span>` : ''}</div>`;
 }
-function foodSection() {
+function foodSection(own) {
   const st = foodStats();
-  let b = '<div class="section-h">Jedzenie · Fitatu</div><div class="card">';
+  let b = `${own ? '' : '<div class="section-h">Jedzenie · Fitatu</div>'}<div class="card">`;
   if (st) {
     b += `<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><div style="font-size:28px;font-weight:700">${fmt(st.kcal, 0)} kcal</div><div class="muted">śr. ${st.n} ${plural(st.n, 'dzień', 'dni', 'dni')}</div></div>`;
     // v2.0.8: makro w trzech kafelkach zamiast czterech linijek tekstu
@@ -3486,7 +3731,7 @@ function foodSection() {
     b += `<div class="empty-in">${emptyIcon('food', 'sm')}<p class="muted">Brak danych</p></div>`;
   }
   b += '<button class="btn btn-primary" data-a="foodPaste">Wklej z Fitatu</button></div>';
-  const recent = S.food.filter((x) => x.kcal > 0).slice(-7).reverse();
+  const recent = S.food.filter((x) => x.kcal > 0).slice(own ? -60 : -7).reverse();
   const today = todayISO();
   if (recent.length) b += `<div class="list">${recent.map((x) => swRow('food', `data-d="${x.d}"`, `<button class="list-row" data-a="foodMenu" data-d="${x.d}"><div class="grow"><div class="t">${x.d === today ? 'Dziś' : esc(DF.day.format(dayT(x.d)))}</div>${macroText(x) ? `<div class="s">${esc(macroText(x))} g</div>` : ''}</div><div class="v">${fmt(x.kcal, 0)} kcal</div></button>`)).join('')}</div>`;
   return b;
@@ -3600,6 +3845,7 @@ function restEl() {
 function restRender(done = false, left = 0, r = null) {
   const el = restEl(), show = !!r || done;
   document.body.classList.toggle('has-rest', show);
+  miniBar(); // 2.7.0: pasek przerwy i mini-pasek treningu stoją w tym samym miejscu — nigdy razem
   clearTimeout(restOutT);
   if (!show) {
     if (!el.classList.contains('hidden') && !el.classList.contains('out') && !reduceMotion()) { el.classList.add('out'); restOutT = setTimeout(() => { el.classList.add('hidden'); el.classList.remove('out'); }, 200); }
@@ -3623,6 +3869,7 @@ function restRender(done = false, left = 0, r = null) {
   if (!last) delete ring.dataset.beat;
 }
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { dailyCopy(); return; } // 2.7.0: codzienna kopia w telefonie
   if (document.visibilityState !== 'visible') return;
   if (S.active && S.active.rest) restRun();
 });
@@ -3753,12 +4000,12 @@ const ACTIONS = {
   setMenu(d) {
     const w = curW(), it = w.items[+d.i], s = it.sets[+d.j];
     const note = s.n != null
-      ? { label: 'Usuń notatkę serii', run: () => { delete s.n; persist(); render(); } }
+      ? { label: 'Usuń notatkę z serii', run: () => { delete s.n; persist(); render(); } }
       : { label: 'Dodaj notatkę do serii', run: () => { s.n = ''; persist(); render(); const el = document.querySelector(`.set-note[data-i="${d.i}"][data-j="${d.j}"]`); if (el) el.focus(); } };
     const acts = [], ge = gearEntry(w, +d.i, +d.j);
     if (ge) acts.push(ge);
     acts.push(
-      { label: s.warm ? 'Zmień na serię roboczą' : 'Zmień na rozgrzewkową', run: () => { s.warm = !s.warm; persist(); render(); } },
+      { label: s.warm ? 'Zmień na serię roboczą' : 'Zmień na serię rozgrzewkową', run: () => { s.warm = !s.warm; persist(); render(); } },
       note,
       { label: 'Usuń serię', destructive: true, run: () => delSet(+d.i, +d.j) }, // v2.0.2: wspólne z przesunięciem w lewo
     );
@@ -3778,7 +4025,7 @@ const ACTIONS = {
         run: () => addWarmup(w, it),
       });
     }
-    if (!RUNLIKE[itemType(it)]) acts.push({ label: S.setup[it.exId] ? 'Zmień ustawienia stanowiska' : 'Ustawienia stanowiska', run: () => ACTIONS.setupEdit({ id: it.exId }) });
+    if (!RUNLIKE[itemType(it)]) acts.push({ label: S.setup[it.exId] || PH[it.exId] ? 'Zmień ustawienia stanowiska' : 'Ustawienia stanowiska', run: () => ACTIONS.setupEdit({ id: it.exId }) });
     if (i < w.items.length - 1 && !(it.sup && w.items[i + 1].sup === it.sup)) acts.push({ label: 'Superseria z następnym', run: () => { linkSup(w, i); redraw(); } });
     if (it.sup) acts.push({ label: 'Rozłącz superserię', run: () => { delete it.sup; normSup(w); redraw(); } });
     if (i > 0) acts.push({ label: 'Przesuń wyżej', run: () => { moveItem(w, i, -1); redraw(); } });
@@ -3805,13 +4052,17 @@ const ACTIONS = {
     const msg = ['Zakończyć trening?', ...notes].join('\n');
     ask(msg, 'Zakończ trening', () => {
       if (S.active !== w) return;
+      const msB = typeof msSnapshot === 'function' ? msSnapshot() : null; // 2.7.0: kamienie milowe przed tym treningiem
       done.prs = computePRs(done);
       S.workouts.push(done); sortW();
       S.active = null; save(); stopRest();
       nav.stacks.workout = [];
       render(true);
+      const fresh = msB ? msNew(msB) : [];
+      ui.msHold = fresh.length > 0;
       openSheet({ type: 'summary', id: done.id });
       haptic();
+      if (fresh.length) setTimeout(() => showMilestones(fresh, () => { ui.msHold = false; summaryParty($('.overlay')); }), 420);
     }, false, true);
   },
   cancelW() {
@@ -3904,6 +4155,7 @@ const ACTIONS = {
     S.custom = S.custom.filter((e) => e.id !== d.id);
     for (const p of S.plans) for (const day of p.days) day.items = day.items.filter((x) => x.exId !== d.id); // v1.12
     delete S.setup[d.id]; delete S.bars[d.id]; delete S.dbn[d.id]; delete S.stack[d.id];
+    if (PH[d.id]) phPut(d.id, null).catch(() => {});
     EXMAP = null; save(); back();
   },
 
@@ -4015,15 +4267,26 @@ const ACTIONS = {
   setupEdit(d) {
     openSheet({ type: 'setup', exId: d.id });
     const el = $('#setup-in');
-    if (el) el.focus();
+    if (el && !PH[d.id]) el.focus(); // ze zdjęciem bez klawiatury — zdjęcie ma być widać
   },
   setupSave() {
     const el = $('#setup-in'), id = sheet && sheet.exId;
     if (!el || !id) return;
     const t = el.value.trim().replace(/\s+/g, ' ').slice(0, 80);
     if (t) S.setup[id] = t; else delete S.setup[id];
-    save(); closeSheet(); render();
+    const ph = sheet.ph, blob = sheet.phBlob;
+    save(); closeSheet();
+    if (ph === undefined) { render(); return; }
+    phPut(id, ph ? blob : null).then(render, () => { render(); toast('Nie udało się zapisać zdjęcia'); });
   },
+  phPick() { setupKeep(); $('#photo-input').click(); },
+  phDel() { setupKeep(); phDrop(); sheet.ph = ''; sheet.phBlob = null; renderSheet(); },
+  phView() {
+    const src = sheet && (sheet.ph !== undefined ? sheet.ph : PH[sheet.exId]);
+    if (!src || $('.ph-view')) return;
+    $('#sheet-root').insertAdjacentHTML('beforeend', `<div class="ph-view" data-a="phClose" role="dialog" aria-label="Zdjęcie stanowiska"><img src="${src}" alt="Zdjęcie stanowiska"></div>`);
+  },
+  phClose() { const v = $('.ph-view'); if (!v) return; v.classList.add('out'); setTimeout(() => v.remove(), 220); },
   barSet(d) {
     const s = sheet, nb = +d.v, ob = barOf(s.exId);
     if (nb === ob) return;
@@ -4167,7 +4430,9 @@ const ACTIONS = {
   },
 
   addMeas() { openSheet({ type: 'meas' }); },
-  openMeas(d) { push({ view: 'meas', k: d.k }); },
+  openMeas(d) { if (d.s) ui.metric['meas-' + d.k] = d.s; push({ view: 'meas', k: d.k }); },
+  openWeight() { push({ view: 'weight' }); },
+  openFood() { push({ view: 'food' }); },
   openRecords() { push({ view: 'records' }); },
   warmAdd(d) { const w = curW(), it = w && w.items[+d.i]; if (it) addWarmup(w, it); },
   // v2.0.23 (wybór Grega): stuknięcie w podpowiedź wpisuje jej liczby do pustych serii roboczych (nie nadpisuje wpisanych).
@@ -4222,6 +4487,19 @@ const ACTIONS = {
   quickBackup,
   backup: doBackup,
   restore() { $('#file-input').click(); },
+  async localCopies() {
+    const rows = await localCopies();
+    if (!rows.length) { toast('Brak kopii z poprzednich dni'); return; }
+    actionSheet('Przywróć z telefonu — obecne dane zostaną zastąpione', rows.map(({ k, o }) => {
+      const ws = o.data.workouts.filter((w) => w && w.id && Number.isFinite(w.start) && Array.isArray(w.items));
+      return { label: `${copyLabel(k)} · ${ws.length} ${plural(ws.length, 'trening', 'treningi', 'treningów')}`, run: () => { dailyCopy(); applyRestore(o, ws, true); } };
+    }));
+  },
+  badgeOn() {
+    if (Notification.permission === 'granted') { toast('Wyłączysz w Ustawieniach iPhone\'a → Powiadomienia → Siłka'); return; }
+    if (Notification.permission === 'denied') { toast('Włącz w Ustawieniach iPhone\'a → Powiadomienia → Siłka'); return; }
+    Notification.requestPermission().then(() => { appBadge(); render(); }).catch(() => {});
+  },
   reload() { location.reload(); },
   // v2.2.1 (Greg): stuknięcie w kartę „O aplikacji” sprawdza wersję na stronie; nowsza → pobiera i odświeża aplikację.
   async checkUpdate(d, el) {
@@ -4377,9 +4655,16 @@ document.addEventListener('touchstart', (e) => {
   if (!sh || e.target.closest('textarea') || sh.parentNode.classList.contains('pop')) return;
   const head = e.target.closest('.grabber, .sheet-head');
   const sc = e.target.closest('.sheet-body') || sh;
-  const caught = sheetFly && sheetFly.sh === sh ? sheetFly.spring.value : null; // złapane w locie
-  if (caught === null && !head && sc.scrollTop > 0) return;
+  let caught = sheetFly && sheetFly.sh === sh ? sheetFly.spring.value : null, opening = false; // złapane w locie
   if (caught !== null) { sheetFly.spring.stop(); sheetFly = null; }
+  else if (sh.getAnimations && sh.getAnimations().some((a) => a.playState === 'running')) {
+    // 2.7.0: okno złapane palcem jeszcze w trakcie wjazdu — zostaje tam, gdzie jest, i dalej idzie za palcem
+    const ty = new DOMMatrix(getComputedStyle(sh).transform).m42;
+    sh.style.animation = 'none';
+    caught = Math.max(0, ty); opening = true;
+    sh.style.transform = `translateY(${caught}px)`;
+  }
+  if (caught === null && !head && sc.scrollTop > 0) return;
   const ov = sh.parentNode, x0 = e.touches[0].clientX, y0 = e.touches[0].clientY, meter = speedMeter();
   let on = caught !== null, base = caught || 0, y = base, past = false;
   const place = (v) => {
@@ -4409,7 +4694,8 @@ document.addEventListener('touchstart', (e) => {
     if (caught === null || Math.abs(y - base) > 4) swEatClick();
     const v = meter.get(ev.timeStamp), limit = Math.min(140, sh.offsetHeight * 0.35);
     // decyduje miejsce, w którym okno by się zatrzymało z tym pędem; ruch w górę = zostaje
-    const close = ev.type !== 'touchcancel' && !sheetDirty() && v > -120 && y + v * 0.15 > limit;
+    // okno złapane w trakcie wjazdu zamyka tylko wyraźny ruch w dół — samo stuknięcie dokańcza wjazd
+    const close = ev.type !== 'touchcancel' && !sheetDirty() && v > -120 && y + v * 0.15 > limit && (!opening || y - base > 24);
     const back = () => {
       sheetFly = { sh, spring: springRun(y, 0, v, place, () => { sheetFly = null; sh.style.transform = ''; ov.style.background = ''; behindSet(1); }, { damping: Math.abs(v) > 500 ? 0.82 : 1 }) };
     };
@@ -4777,6 +5063,14 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.id === 'file-input') { const f = el.files[0]; el.value = ''; if (f) restoreFile(f); return; }
+  if (el.id === 'photo-input') {
+    const f = el.files[0]; el.value = '';
+    if (f) phShrink(f).then((b) => {
+      if (!sheet || sheet.type !== 'setup') return;
+      phDrop(); sheet.phBlob = b; sheet.ph = sheet.phNew = URL.createObjectURL(b); renderSheet();
+    }, () => toast('Nie udało się wczytać zdjęcia'));
+    return;
+  }
   const f = el.dataset && el.dataset.f;
   if (f === 't' || f === 'rt' || f === 'km' || f === 'sm') {
     const w = curW(), it = w && w.items[+el.dataset.i], s = it && it.sets[+el.dataset.j];
@@ -4795,6 +5089,7 @@ window.addEventListener('scroll', onScroll, { passive: true });
 
 // Stoper aktywnego treningu.
 function tick() {
+  miniBar();
   const el = $('#elapsed');
   if (!el) return;
   const st = +el.dataset.start;
@@ -4862,3 +5157,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 // Start po wczytaniu wszystkich skryptów (body.js i voice.js dokładają widoki i akcje).
 // v2.1.2: rekordy przeliczane przy starcie — zapisane bywały sprzed zmiany rodzaju ćwiczenia (np. „maxw” przy Bieżni).
 document.addEventListener('DOMContentLoaded', () => { sortW(); try { recomputeAllPRs(); } catch (e) {} render(); if (S.active && S.active.rest) restRun(); splashEnd(); offerBroken(); });
+// 2.7.0: kopia dnia w telefonie i kropka na ikonie — po starcie, żeby nie spowalniać pierwszego ekranu
+setTimeout(() => { dailyCopy(); appBadge(); }, 4000);
+phLoad(); // 6f: zdjęcia stanowisk z bazy w telefonie
