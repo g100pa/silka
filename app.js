@@ -3,7 +3,7 @@
 'use strict';
 
 const VERSION = '2.7.0';
-const BUILD = 12; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const BUILD = 13; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -1073,17 +1073,24 @@ const plOut = (kg, g) => (kg >= g.bar && (platesFor(kg, g.bar, g.n) || {}).out) 
 // ciężar wpisany ręcznie albo − / + → najmniej talerzy.
 const plSum = (a) => a.reduce((x, y) => x + y, 0);
 const plMine = (s, g) => (Array.isArray(s.pl) && s.pl.length && s.pl.every((p) => PLATE_FACE[p]) && Math.abs(g.bar + plSum(s.pl) * g.n - (s.kg || 0)) < 1e-6 ? s.pl : null);
-const plCur = (s, g) => plMine(s, g) || plOut(s.kg || 0, g);
+// BUILD 13 (Greg, 2026-12-21): talerze zawsze od najcięższego, jak na siłowni — te same, które stuknąłeś, tylko ułożone (2,5 nigdy pod 10)
+const plSort = (a) => [...a].sort((x, y) => y - x);
+const plCur = (s, g) => { const m = plMine(s, g); return m ? plSort(m) : plOut(s.kg || 0, g); };
 const plKeep = (a, b) => { let k = 0; while (k < a.length && k < b.length && a[k] === b[k]) k++; return k; };
-const isBwSheet = (s) => !!s.bw; // masa ciała: pas (dociążenie +) albo guma (asysta −)
+const isBwSheet = (s) => !!s.bw; // masa ciała: pas (dociążenie +) albo guma
+// BUILD 13 (Greg: „guma jest odciążeniem bądź dociążeniem zależnie od ćwiczenia”): przy zwisie i podporze guma pomaga (−), przy reszcie utrudnia (+)
+const BAND_ASSIST = ['pull-up', 'chin-up', 'dips', 'assisted-pull-up', 'pistol-squat'];
+const bandAssist = (exId) => BAND_ASSIST.includes(exId);
+const bwTitle = (s) => (s.bwm === 'band' && bandAssist(s.exId) ? 'Odciążenie' : 'Dociążenie');
 const gearCap = (s) => (isBwSheet(s) ? 200 : gearMode(s.exId) === 'stack' ? STACK_MAX : dbOf(s.exId) ? DB_MAX : 1000);
-const gearSign = (s) => (isBwSheet(s) ? (s.bwm === 'band' ? -1 : 1) : stackSign(s.exId));
+const gearSign = (s) => (isBwSheet(s) ? (s.bwm === 'band' && bandAssist(s.exId) ? -1 : 1) : stackSign(s.exId));
 function stackSet(v) { // ciężar z dotyku sprzętu = ciężar serii (szafa, kettla, talerze, hantle, pas, guma)
   const s = sheet, w = curW(), it = w && w.items[s.i], set = it && it.exId === s.exId ? it.sets[s.j] : null;
   s.kg = Math.min(gearCap(s), Math.max(0, Math.round(v * 100) / 100));
   if (set) {
     set.w = s.kg ? s.kg * gearSign(s) : null;
-    if (plMine(s, plGeo(s))) set.pl = s.pl.slice(); else delete set.pl;
+    if (plMine(s, plGeo(s))) set.pl = plSort(s.pl); else delete set.pl;
+    if (isBwSheet(s) && s.bwm === 'band' && s.kg) set.bd = 1; else delete set.bd; // BUILD 13: guma zapamiętana (przy pompkach ciężar jest na plusie jak pas)
     delete set.auto;
     persist(); render(); markPRs(w, s.exId, itemType(it), cur().view !== 'edit');
   }
@@ -1103,7 +1110,8 @@ function gearEntry(w, i, j) {
   }
   if (itemType(it) === 'bw') { // BUILD 12: masa ciała — pas (+) albo guma (−)
     const p = prevMatch(prevSets(it.exId, w), it.sets, j), sw = s.w || (p && p.w) || 0;
-    return { label: sw ? `Dociążenie (${sw > 0 ? '+' : '−'}${fmt(Math.abs(sw), 2)} kg)` : 'Dociążenie', run: () => openSheet({ type: 'plates', bw: 1, bwm: sw < 0 ? 'band' : 'belt', exId: it.exId, kg: Math.abs(sw), pl: s.pl, i, j }) };
+    const bwm = sw < 0 || s.bd ? 'band' : 'belt', lab = bwTitle({ bwm, exId: it.exId });
+    return { label: sw ? `${lab} (${sw > 0 ? '+' : '−'}${fmt(Math.abs(sw), 2)} kg)` : lab, run: () => openSheet({ type: 'plates', bw: 1, bwm, exId: it.exId, kg: Math.abs(sw), pl: s.pl, i, j }) };
   }
   return null;
 }
@@ -2902,12 +2910,12 @@ const SHEETS = {
     const keep = s.plKeep || 0, cg = !!s.clampGo; s.plKeep = 0; s.clampGo = 0; // v2.0.2: wspólne talerze zostają, reszta zjeżdża i wjeżdża
     if (isBwSheet(s)) {
       const band = s.bwm === 'band';
-      let b = kbDefs() + `<p class="plates-kg">${kg ? (band ? '−' : '+') + fmt(kg, 2) : '—'} kg</p>`;
-      b += `<div class="seg" role="tablist" aria-label="Dociążenie">${[['belt', 'Pas'], ['band', 'Guma']].map(([k, l]) => `<button class="${(s.bwm || 'belt') === k ? 'on' : ''}" role="tab" aria-selected="${(s.bwm || 'belt') === k}" data-a="bwMode" data-v="${k}">${l}</button>`).join('')}</div>`;
+      let b = kbDefs() + `<p class="plates-kg">${kg ? (gearSign(s) < 0 ? '−' : '+') + fmt(kg, 2) : '—'} kg</p>`;
+      b += `<div class="seg" role="tablist" aria-label="${bwTitle(s)}">${[['belt', 'Pas'], ['band', 'Guma']].map(([k, l]) => `<button class="${(s.bwm || 'belt') === k ? 'on' : ''}" role="tab" aria-selected="${(s.bwm || 'belt') === k}" data-a="bwMode" data-v="${k}">${l}</button>`).join('')}</div>`;
       if (band) {
         const L = BANDS.map((x) => x[0]);
         b += L.includes(kg) ? bandSvg(kg) : `<p class="center muted kb-miss">${kg ? `Nie ma gumy ${fmt(kg, 2)} kg` : 'Dotknij gumę'}</p>`;
-        return gearWrap('Dociążenie', b + sizeGrid(L, kg, bandMini, 'Gumy') + gearNudgeHtml('Słabsza', 'Mocniejsza'));
+        return gearWrap(bwTitle(s), b + sizeGrid(L, kg, bandMini, 'Gumy') + gearNudgeHtml('Słabsza', 'Mocniejsza'));
       }
       const r = { out: plCur(s, plGeo(s)), rest: 0 }; r.rest = Math.max(0, Math.round((kg - plSum(r.out)) * 100) / 100);
       b += plateFanSvg(r.out, keep, 'Na pasie', { belt: true, tap: true, clampGo: cg });
@@ -4342,7 +4350,7 @@ const ACTIONS = {
   plOn(d) {
     const s = sheet, g = plGeo(s), old = plCur(s, g), nk = g.bar + (plSum(old) + +d.v) * g.n;
     if (nk > gearCap(s)) { toast(`Najwięcej ${fmt(gearCap(s), 0)} kg`); return; }
-    s.pl = [...old, +d.v]; s.plKeep = old.length; s.clampGo = 1; stackSet(nk);
+    const nx = plSort([...old, +d.v]); s.pl = nx; s.plKeep = plKeep(old, nx); s.clampGo = 1; stackSet(nk); // BUILD 13: wskakuje na swoje miejsce
   },
   plOff(d) {
     const s = sheet, g = plGeo(s), k = +d.k, old = plCur(s, g), nk = g.bar + plSum(old.slice(0, k)) * g.n;
