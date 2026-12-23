@@ -1,3 +1,4 @@
+// Znacznik wgrania: 3.0.0-17 (sprawdza go sw.js).
 // Siłka 2.7.0 — karty jako obrazek do udostępnienia (Greg, ankieta 2026-12-19/20): trening i podsumowanie miesiąca / roku.
 // Rysowane na płótnie 1080×1350 (format 4:5 — Wiadomości, Instagram), bez bibliotek. Obraz powstaje od razu w obsłudze
 // stuknięcia (toDataURL, bez await), bo iPhone pozwala otworzyć arkusz udostępniania tylko zaraz po dotknięciu.
@@ -5,7 +6,7 @@
 
 const SH = { W: 1080, H: 1350, pad: 72, lime: '#B5F23D', gold: '#FFC94A', l1: '#FFFFFF', l2: 'rgba(235,235,245,.62)', l3: 'rgba(235,235,245,.34)', tile: '#1C1C1E' };
 const SH_F = '-apple-system, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif';
-const SH_R = 'ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif';
+const SH_R = SH_F; // 3.0.0: liczby szeroką odmianą SF Pro (słowo „expanded” w g.font)
 
 function shCanvas() {
   const c = document.createElement('canvas');
@@ -14,19 +15,15 @@ function shCanvas() {
   const bg = g.createLinearGradient(0, 0, 0, SH.H);
   bg.addColorStop(0, '#16171A'); bg.addColorStop(1, '#000');
   g.fillStyle = bg; g.fillRect(0, 0, SH.W, SH.H);
-  const glow = g.createRadialGradient(140, 120, 0, 140, 120, 760);
-  glow.addColorStop(0, 'rgba(181,242,61,.13)'); glow.addColorStop(1, 'rgba(181,242,61,0)');
-  g.fillStyle = glow; g.fillRect(0, 0, SH.W, SH.H);
   return { c, g };
 }
 function shRR(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-// Nagłówek: pierścień Siłki + nazwa, z prawej data / okres
+// Nagłówek: logo Siłki + nazwa, z prawej data / okres
 function shHead(g, right) {
   const x = SH.pad + 30, y = SH.pad + 30;
-  g.lineCap = 'round'; g.lineWidth = 11;
-  g.strokeStyle = 'rgba(181,242,61,.2)'; g.beginPath(); g.arc(x, y, 26, 0, Math.PI * 2); g.stroke();
-  const rg = g.createLinearGradient(x - 26, y - 26, x + 26, y + 26); rg.addColorStop(0, '#D4FF3B'); rg.addColorStop(1, '#30D158');
-  g.strokeStyle = rg; g.beginPath(); g.arc(x, y, 26, -Math.PI / 2, Math.PI * 1.06); g.stroke();
+  g.save(); g.translate(x - 30, y - 30); g.scale(60 / 644, 60 / 644); // logo C3
+  g.fillStyle = '#B5F23D'; g.fill(new Path2D(LOGO.match(/d="([^"]+)"/)[1]), 'evenodd');
+  g.fillStyle = '#F5F5F7'; g.beginPath(); g.arc(322, 322, 60, 0, Math.PI * 2); g.fill(); g.restore();
   g.fillStyle = SH.l1; g.font = `700 44px ${SH_F}`; g.textBaseline = 'middle'; g.textAlign = 'left';
   g.fillText('Siłka', x + 48, y + 2);
   g.fillStyle = SH.l2; g.font = `500 32px ${SH_F}`; g.textAlign = 'right';
@@ -57,18 +54,18 @@ function shTiles(g, y, tiles) {
     const x = SH.pad + (i % 2) * (w + gap), yy = y + Math.floor(i / 2) * (h + gap);
     shRR(g, x, yy, w, h, 30); g.fillStyle = SH.tile; g.fill();
     g.fillStyle = SH.l2; g.font = `500 30px ${SH_F}`; g.textBaseline = 'alphabetic'; g.fillText(k, x + 32, yy + 56);
-    g.fillStyle = col || SH.l1; g.font = `700 64px ${SH_R}`; g.fillText(shFit(g, v, w - 64), x + 32, yy + 134);
+    g.fillStyle = col || SH.l1; g.font = `600 semi-expanded 56px ${SH_R}`; g.fillText(shFit(g, v, w - 64), x + 32, yy + 134);
   });
   return y + 2 * h + gap;
 }
 // Wiersze listy: [nazwa, wartość, złoty?]
 function shRows(g, y, head, rows, more) {
-  g.fillStyle = SH.l3; g.font = `600 26px ${SH_F}`; g.fillText(head.toUpperCase(), SH.pad, y + 26);
+  g.fillStyle = SH.l3; g.font = `600 26px ${SH_F}`; g.fillText(head, SH.pad, y + 26);
   y += 52;
   const bottom = SH.H - SH.pad - 40;
   for (const [name, val, gold] of rows) {
     if (y + 64 > bottom) break;
-    g.font = `600 34px ${SH_R}`; const vw = g.measureText(val).width;
+    g.font = `600 semi-expanded 30px ${SH_R}`; const vw = g.measureText(val).width;
     g.fillStyle = gold ? SH.gold : SH.l1; g.textAlign = 'right'; g.fillText(val, SH.W - SH.pad, y + 40); g.textAlign = 'left';
     g.fillStyle = SH.l1; g.font = `500 34px ${SH_F}`;
     const nx = SH.pad + (gold ? 30 : 0);
@@ -112,7 +109,7 @@ function workoutCard(w) {
   y = shTiles(g, y + 96, [
     ['Czas', d ? hm(d) : '—'],
     ['Serie robocze', fmt(st.sets, 0)],
-    st.vol ? ['Objętość', `${fmt(st.vol, 0)} kg`] : st.km ? ['Dystans', `${fmt(st.km, 2)} km`] : ['Ćwiczenia', fmt(w.items.length, 0)],
+    st.vol ? ['Objętość', kgT(st.vol)] : st.km ? ['Dystans', `${fmt(st.km, 2)} km`] : ['Ćwiczenia', fmt(w.items.length, 0)],
     ['Rekordy', fmt(prs, 0), prs ? SH.gold : null],
   ]);
   const prEx = new Set((w.prs || []).map((p) => p.exId));
@@ -131,7 +128,7 @@ function periodCard(R) {
   if (prev && prev.n) {
     const dn = st.n - prev.n;
     g.fillStyle = SH.l2; g.font = `500 32px ${SH_F}`;
-    g.fillText(`${dn > 0 ? '+' : dn < 0 ? '−' : ''}${Math.abs(dn) || 'tyle samo'}${dn ? ` ${plural(Math.abs(dn), 'trening', 'treningi', 'treningów')}` : ''} vs ${R.prevLabel}`, SH.pad, y + 56);
+    g.fillText(`${dn > 0 ? '+' : dn < 0 ? '−' : ''}${Math.abs(dn) || 'tyle samo'}${dn ? ` ${plural(Math.abs(dn), 'trening', 'treningi', 'treningów')}` : ''} wobec ${R.prevLabel}`, SH.pad, y + 56);
   }
   y = shTiles(g, y + 96, [
     ['Treningi', fmt(st.n, 0)],

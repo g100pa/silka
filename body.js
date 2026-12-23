@@ -1,4 +1,5 @@
 // Siłka — mapa ciała i szacowanie regeneracji partii mięśni.
+// Znacznik wgrania: 3.0.0-18 (sprawdza go sw.js).
 // Model (szacunek, nie diagnoza): każda seria robocza daje „obciążenie” partii — więcej, gdy ciężar jest bliżej
 // Twojego rekordu (szac. 1RM); ćwiczenia wielostawowe liczą się mocniej niż izolowane; mięśnie pomocnicze dostają
 // część obciążenia. Czas regeneracji = czas bazowy partii × mnożnik zależny od obciążenia (z niedoregenerowaniem
@@ -49,6 +50,65 @@ function runLoad(it, e) {
   return Math.min(2.9, (km / 4) * (RUN_F[e.id] || 1));
 }
 // Obciążenie partii w jednym treningu: { Klatka: 6.2, Triceps: 3.1, … } (jednostka ≈ ciężka seria robocza).
+// Pracujące mięśnie: ćwiczenie (1 = główna partia, niżej pomocnicze) i trening (obciążenie względem najmocniejszej partii).
+function exMuscles(e) {
+  const sec = e.sec || (RUNLIKE[e.type] ? RUN_SEC : GROUP_SEC[e.group]) || {}, m = RECOVERY_H[e.group] ? { [e.group]: 1 } : {};
+  for (const [g, f] of Object.entries(sec)) if (RECOVERY_H[g] && !m[g]) m[g] = f;
+  return Object.entries(m).map(([g, f]) => ({ g, f })).sort((a, b) => b.f - a.f);
+}
+function workoutMuscles(w) {
+  const L = Object.entries(workoutLoads(w, {})).filter((x) => x[1] > 0), mx = Math.max(...L.map((x) => x[1]), 0.001);
+  return L.map(([g, v]) => ({ g, f: v / mx })).filter((x) => x.f > 0.12).sort((a, b) => b.f - a.f);
+}
+// 2.8.0: karta z sylwetką — limonka = pracujące mięśnie (3.0.0: także przy treningu; czerwień i pomarańcz tylko na karcie Ciało); obraz dokłada musFill() po narysowaniu ekranu.
+function musCard(parts, style) {
+  if (!parts.length) return '';
+  const ex = style === 'ex', lim = ex ? 0.99 : 0.5, main = parts.filter((p) => p.f >= lim), rest = parts.filter((p) => p.f < lim);
+  const line = (t, l, c) => (l.length ? `<div class="mus-l" style="--c:${c}"><i></i><span>${t}</span><b style="font-weight:400">${esc(l.map((p) => p.g).join(', '))}</b></div>` : '');
+  const pic = typeof Body3D !== 'undefined' && Body3D.ok() ? `<div class="mus-v" aria-hidden="true" data-mus="${esc(JSON.stringify({ ex, parts }))}"></div>` : '';
+  return `<div class="section-h">Mięśnie</div><div class="card mus">${pic}${line(ex ? 'Główne' : 'Najmocniej', main, 'var(--accent)')}${line('Pomocnicze', rest, 'rgba(181,242,61,.45)')}</div>`;
+}
+const musSeen = new Set(); // zapalanie mięśni raz na ekran, nie przy każdym przerysowaniu
+function musFill() {
+  for (const el of document.querySelectorAll('.mus-v[data-mus]')) {
+    const key = el.dataset.mus, d = JSON.parse(key);
+    el.removeAttribute('data-mus');
+    const put = () => { if (!el.isConnected) return; const r = Body3D.still(d.parts, d.ex, el.clientWidth, el.clientHeight); if (!r) return;
+      if (musSeen.has(key)) el.classList.add('still'); musSeen.add(key); el.classList.toggle('cut', r.cut);
+      for (const s of r.shots) { const b = document.createElement('div'); s.on.className = 'on'; b.append(s.base, s.on); el.appendChild(b); } };
+    setTimeout(() => Body3D.ready().then((ok) => { if (ok) put(); else el.remove(); }), musSeen.has(key) ? 0 : 60);
+  }
+}
+// 3.0.0: miniatury sylwetki. Rysują się dopiero przy wejściu na ekran, po jednej na klatkę; te same mięśnie = ten sam obrazek z pamięci.
+const btSeen = new Map(), btQueue = [];
+let btEye = null, btBusy = false;
+const btHtml = (cls, d) => (typeof Body3D !== 'undefined' && Body3D.ok() ? `<span class="bt ${cls}" aria-hidden="true" ${d}></span>` : '');
+function btParts(el) {
+  if (el.dataset.g) return [{ g: el.dataset.g, f: 1 }];
+  const w = S.workouts.find((x) => x.id === el.dataset.w), all = w ? workoutMuscles(w) : [], main = all.filter((x) => x.f >= 0.4);
+  return (main.length ? main : all).slice(0, 4).map((x) => ({ g: x.g, f: Math.round(x.f * 4) / 4 }));
+}
+function btPump() {
+  const el = btQueue.shift();
+  if (!el) { btBusy = false; return; }
+  if (el.isConnected && !el.firstChild) {
+    const p = btParts(el), close = !!el.dataset.g, key = JSON.stringify([p, close]);
+    let src = btSeen.get(key), old = src != null;
+    if (!old) { src = p.length ? Body3D.thumb(p, el.clientWidth, el.clientHeight, close) : ''; if (src || !p.length) btSeen.set(key, src); }
+    if (src) { const i = new Image(); i.alt = ''; i.src = src; if (old) i.className = 'old'; el.appendChild(i); }
+    if (old) { btPump(); return; }
+  }
+  requestAnimationFrame(btPump);
+}
+function btFill() {
+  const L = document.querySelectorAll('.bt:empty');
+  if (!L.length) return;
+  if (!btEye) btEye = new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) { btEye.unobserve(e.target); btQueue.push(e.target); }
+    if (btQueue.length && !btBusy) { btBusy = true; Body3D.ready().then((ok) => { if (ok) btPump(); else { btQueue.length = 0; btBusy = false; } }); }
+  }, { rootMargin: '240px' });
+  L.forEach((el) => btEye.observe(el));
+}
 function workoutLoads(w, cache) {
   const L = {};
   for (const it of w.items) {
@@ -280,7 +340,7 @@ function sparkSvg(vals) {
   const W = 64, H = 24, lo = Math.min(...vals), hi = Math.max(...vals), sp = Math.max(hi - lo, 0.6), m = (hi + lo) / 2;
   const xy = vals.map((v, i) => [2 + (i / (vals.length - 1)) * (W - 4), 3 + (1 - ((v - m) / sp + 0.5)) * (H - 6)]);
   const line = smoothPath(xy), id = 'sp' + uid(), e = xy[xy.length - 1];
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B5F23D" stop-opacity=".32"/><stop offset="1" stop-color="#B5F23D" stop-opacity="0"/></linearGradient></defs><path d="${line}L${e[0].toFixed(1)},${H}L${xy[0][0].toFixed(1)},${H}Z" fill="url(#${id})"/><path class="ln" pathLength="1" d="${line}" fill="none" stroke="#B5F23D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="2.4" fill="#B5F23D"/></svg>`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C7CCD4" stop-opacity=".32"/><stop offset="1" stop-color="#C7CCD4" stop-opacity="0"/></linearGradient></defs><path d="${line}L${e[0].toFixed(1)},${H}L${xy[0][0].toFixed(1)},${H}Z" fill="url(#${id})"/><path class="ln" pathLength="1" d="${line}" fill="none" stroke="#C7CCD4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="2.4" fill="#C7CCD4"/></svg>`;
 }
 const FOOD_COL = { kcal: '#E991EC', p: '#6CC2E2', f: '#CDBD78', c: '#AA9BE4' }, OVER_COL = '#F5495D';
 // Limity B/T/W: z Fitatu (górna granica zakresu), a bez nich jak w Fitatu z celu kcal — białko 20%, tłuszcze 30%, węglowodany 70%.
@@ -311,18 +371,6 @@ function bodyStats() {
   } else f += '<span class="k">Jedzenie</span><span class="v num">—</span><span class="s">Wklej z Fitatu</span>';
   f += '</button>';
   return `<div class="b3-stats">${w}<i class="sep" aria-hidden="true"></i>${f}</div>`;
-}
-
-// „Najdłużej nietrenowane” (v1.6): przy nieregularnym grafiku łatwo pominąć partię.
-function neglectedList() {
-  if (!S.workouts.length) return '';
-  const rows = Object.keys(RECOVERY_H).map((g) => ({ g, t: lastTrained(g) }));
-  const done = rows.filter((r) => r.t).sort((a, c) => a.t - c.t).slice(0, 4);
-  const never = rows.filter((r) => !r.t).map((r) => r.g);
-  let b = '<div class="section-h">Najdłużej nietrenowane</div>';
-  if (done.length) b += `<div class="list">${done.map((r) => `<button class="list-row" data-a="group" data-g="${esc(r.g)}"><div class="grow"><div class="t">${esc(r.g)}</div></div><div class="v">${esc(daysAgoText(r.t))}</div>${CHEV}</button>`).join('')}</div>`;
-  if (never.length) b += `<p class="section-f">Bez treningu: ${never.map(esc).join(', ')}</p>`;
-  return b;
 }
 
 // ---------- Widoki ----------
@@ -438,6 +486,6 @@ Object.assign(ACTIONS, {
     card.querySelector('.b3-under').innerHTML = b3Under(meas);
     Body3D.mode(m, measTags());
   },
-  goWorkout() { nav.tab = 'workout'; nav.stacks.workout = []; render(true); },
+  goWorkout() { leaveEdit(nav.stacks.workout, () => { nav.tab = 'workout'; nav.stacks.workout = []; render(true); }); },
   startFromBody(d, el) { nav.tab = 'workout'; nav.stacks.workout = []; ACTIONS.start({}, el); },
 });

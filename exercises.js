@@ -1,3 +1,4 @@
+// Znacznik wgrania: 3.0.0-17 (sprawdza go sw.js).
 // Siłka — wbudowana lista ćwiczeń.
 // Rodzaje (type): wr = ciężar × powtórzenia, bw = masa ciała (+ dociążenie / − asysta),
 // time = czas, dist = dystans, run = bieg (dystans + czas, tempo liczone; v1.8).

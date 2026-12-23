@@ -1,3 +1,4 @@
+// Znacznik wgrania: 3.0.0-17 (sprawdza go sw.js).
 // Siłka — dyktowanie: zdanie po polsku → serie w treningu.
 // v1.7 (wybór Grega): bez osobnego okna i przycisków mikrofonu — jedno pole na górze ekranu treningu.
 // Mowę zamienia na tekst iPhone (🎤 na klawiaturze); tu rozumiemy tekst, np.
@@ -40,7 +41,10 @@ function prep(text) {
     .replace(/\b(sztangielk|hantelk)[a-z]*/g, 'hantlami')
     .replace(/\bjedn[a-z]* (rek|rak)[a-z]*/g, 'jednoracz').replace(/\bjedn[a-z]* no(g|dz)[a-z]*/g, 'jednonoz') // v1.12.5
     .replace(/(\d),(\d)/g, '$1.$2')
-    .replace(/(\d):(\d)/g, '$1.$2') // „27:30” → „27.30” (czas jak „1,30”)
+    // „1:45:30”, „27:30 min”, „1:30 h” → sekundy; samo „27:30” zostaje jako „27.30” (czas jak „1,30”)
+    .replace(/(\d+):(\d\d):(\d\d)(?!\d)(\s*(min[a-z]*|h|godz[a-z]*)\b)?/g, (_, h, m, s) => ` ${h * 3600 + m * 60 + +s} s `)
+    .replace(/(\d+):(\d\d)\s*(min[a-z]*|h|godz[a-z]*)\b/g, (_, a, b, u) => ` ${u[0] === 'm' ? a * 60 + +b : a * 3600 + b * 60} s `)
+    .replace(/(\d):(\d)/g, '$1.$2')
     .replace(/×/g, ' x ')
     .replace(/(\d)([a-z])/g, '$1 $2')
     .replace(/([a-z])(\d)/g, '$1 $2')
@@ -67,12 +71,16 @@ function wordsToNumbers(toks) {
 
 function parseSegment(seg) {
   const toks = wordsToNumbers(seg.split(/\s+/).filter(Boolean));
-  const p = { w: null, r: null, t: null, d: null, rir: null, sets: null, warm: /rozgrzew/.test(seg), neg: /asyst|gum|minus/.test(seg), loose: [], looseRaw: [], words: [] };
+  const p = { w: null, r: null, t: null, d: null, rir: null, sets: null, pair: null, warm: /rozgrzew/.test(seg), neg: /asyst|gum|minus/.test(seg), loose: [], looseRaw: [], words: [] };
   for (let i = 0; i < toks.length; i++) {
     const tk = toks[i];
     if (isNum(tk)) {
       const n = parseFloat(tk), nx = toks[i + 1], pv = toks[i - 1];
-      if (nx === 'x' && isNum(toks[i + 2])) { if (p.w == null) p.w = n; if (p.r == null) p.r = Math.round(parseFloat(toks[i + 2])); i += 2; continue; }
+      if ((nx === 'x' || nx === 'razy') && isNum(toks[i + 2])) { // „3x10”, „3 razy 15” — serie czy kilogramy, rozstrzyga pairFill (zna rodzaj ćwiczenia)
+        const u3 = unitOf(toks[i + 3]), rir = /^(w|do)$/.test(toks[i + 3]) && unitOf(toks[i + 4]) === 'rir';
+        if (nx === 'x' && u3 && u3 !== 'r' && u3 !== 'sets') { if (p.sets == null) p.sets = Math.round(n); i++; continue; } // „3 x 60 s”, „3 x 100 kg”
+        if (!rir && (!u3 || u3 === 'r')) { if (!p.pair) p.pair = [n, parseFloat(toks[i + 2]), toks[i + 2], nx === 'razy']; i += 2; continue; }
+      }
       if (nx === 'na' && isNum(toks[i + 2]) && !unitOf(toks[i + 3]) && !unitOf(nx)) { if (p.w == null) p.w = n; if (p.r == null) p.r = Math.round(parseFloat(toks[i + 2])); i += 2; continue; }
       if ((nx === 'w' || nx === 'do') && unitOf(toks[i + 2]) === 'rir') { p.rir = Math.round(n); i += 2; continue; } // „2 w zapasie”, „2 do upadku”
       const u = unitOf(nx);
@@ -153,7 +161,23 @@ function missingOf(p, type) {
   if (RUNLIKE[type]) { if (p.d == null) m.push(type === 'swim' ? 'dystansu' : 'dystansu (km)'); if (p.t == null) m.push('czasu'); }
   return m;
 }
+/// „A x B” albo „A razy B”: liczba serii × wynik serii, a gdy to nie wygląda na serie — ciężar × powtórzenia („80x8”).
+function pairFill(p, type) {
+  const [a, b, raw, razy] = p.pair, few = Number.isInteger(a) && a <= 10 && p.sets == null;
+  p.pair = null;
+  if (RUNLIKE[type]) { p.sets = p.sets || Math.round(a); if (p.d == null) p.d = b >= (type === 'swim' ? 10 : 100) ? b : b * 1000; return; } // „6 x 400”
+  if (type === 'time' || type === 'dist') {
+    if (few) p.sets = a; else if (p.w == null) p.w = a;
+    if (type === 'dist') p.d = p.d ?? b; else p.t = p.t ?? parseTime(raw);
+    return;
+  }
+  // bez podanych kg „5x5” i „3x8” to serie (dopytam o ciężar), a „8x12” i „80x8” — kg × powt.
+  if (few && (type === 'bw' || ((p.w != null || p.loose.length) && !razy) || (p.w != null || a <= 6) && a <= b && b <= 30)) { p.sets = a; p.r = p.r ?? Math.round(b); return; }
+  if (razy) { p.r = p.r ?? Math.round(a); if (p.w == null) p.loose.unshift(b); return; } // „8 razy 100” = 8 powtórzeń po 100 kg
+  p.w = p.w ?? a; p.r = p.r ?? Math.round(b);
+}
 function fillLoose(p, type) {
+  if (p.pair) pairFill(p, type);
   const L = p.loose;
   if (type === 'wr') {
     if (p.w == null && p.r == null && L.length >= 2) { p.w = L.shift(); p.r = Math.round(L.shift()); }
@@ -190,7 +214,7 @@ function parseVoice(text) {
   const out = [];
   for (const seg of segs) {
     const p = parseSegment(seg);
-    const hasNums = p.w != null || p.r != null || p.t != null || p.d != null || p.loose.length > 0;
+    const hasNums = p.w != null || p.r != null || p.t != null || p.d != null || !!p.pair || p.loose.length > 0;
     const top = p.words.length ? rankExercises(p.words)[0] : null;
     const prev = out.length ? out[out.length - 1] : null;
     if (top && top.sc >= 0.45) { out.push(buildItem(top.e, p)); continue; }
@@ -200,7 +224,7 @@ function parseVoice(text) {
     if (prev && prev.ex && prev.missing.length) {
       // dopowiedzenie do poprzedniego: „…70 kg, 8 razy”
       const q = prev.p;
-      for (const k of ['w', 'r', 't', 'd', 'rir', 'sets']) if (q[k] == null && p[k] != null) q[k] = p[k];
+      for (const k of ['w', 'r', 't', 'd', 'rir', 'sets', 'pair']) if (q[k] == null && p[k] != null) q[k] = p[k];
       q.loose.push(...p.loose);
       out[out.length - 1] = buildItem(prev.ex, q);
       continue;

@@ -1,32 +1,22 @@
-// Siłka — sylwetka 3D (WebGL, bez bibliotek).
-// Model: prawdziwe mięśnie i kości z BodyParts3D (© The Database Center for Life Science, CC BY 4.0),
-// przerobione skryptem `tools/convert_bodyparts3d.py` na lekki plik `body.bin` (15 partii + szare tło).
-// Palec: obrót tylko w poziomie (od v1.7; pionowy ruch przewija stronę, po przybliżeniu przesuwa sylwetkę) · dwa palce:
+// Siłka — sylwetka 3D (WebGL 2, bez bibliotek).
+// 2.8.0: własna rzeźba (każdy mięsień osobną bryłą) z podstawą BodyParts3D (© The Database Center for Life Science, CC BY 4.0),
+// ta sama co w natywnej Siłce: `tools/sculpt_body.swift` → `tools/pack_figure.py` → `figure.bin`. Światło jak w natywnej
+// (BodyRenderer.swift): trzy lampy studyjne, prawdziwy cień, satynowy metal, odbicie w podłodze, taśmy miarki z podziałką.
+// Palec: obrót tylko w poziomie (pionowy ruch przewija stronę, po przybliżeniu przesuwa sylwetkę) · dwa palce:
 // przybliżanie i przesuwanie · dotknięcie: podświetlenie + wiersz pod sylwetką → ćwiczenia i rekordy partii.
-// Bez głowy (v1.7, wzór od Grega): wszystko powyżej połowy szyi jest ucinane w shaderze (CUT).
-// Brak WebGL albo pliku → płaska mapa (bodyMap w body.js).
+// Bez głowy (wzór od Grega). Brak WebGL 2 albo pliku → płaska mapa (bodyMap w body.js).
+// Znacznik wgrania: 3.0.0-18 (sprawdza go sw.js).
 'use strict';
 
 const Body3D = (() => {
-  // Kolejność = numery partii w body.bin (1..15). 0 = mięsień bez partii i warstwa pod mięśniami, 16 = jasne ścięgno/powięź
-  // (od v1.4; wcześniej kość), 17 = skóra (głowa, dłonie, stopy) — w kolorze mięśni, żeby nie wyglądała jak manekin.
+  // Kolejność = numery partii w figure.bin (1..15). 0 = mięsień bez partii, 16 = ścięgno, 17 = skóra.
   const GROUPS = ['Klatka', 'Przód barków', 'Bok i tył barków', 'Biceps', 'Triceps', 'Przedramiona', 'Brzuch',
     'Najszersze', 'Kaptury i środek pleców', 'Dolne plecy', 'Pośladki', 'Przód uda', 'Tył uda', 'Łydki', 'Przywodziciele'];
-  const NG = 18, BONE = 16, SKIN = 17;
-  // Szaro-zielony = „gotowe” i mięśnie bez partii (jeden kolor — mięśnie zlewają się jak w atlasie, v1.4).
-  // v2.1: motywy kolorów sylwetki (base = mięśnie i skóra, bone = ścięgna, tint = jak mocno kolor regeneracji barwi mięsień,
-  // ready = kolor „gotowe” (null = z body.js), rim = poświata na krawędziach, sel = podświetlenie dotkniętej partii).
-  const THEMES = {
-    classic: { base: [0.55, 0.62, 0.585], bone: [0.66, 0.7, 0.67], tint: { green: 0, orange: 0.55, red: 0.68 }, ready: null, rim: [0, 0, 0], sel: [0.62, 0.8, 1.0] },
-    graphite: { base: [0.4, 0.41, 0.43], bone: [0.5, 0.51, 0.52], tint: { green: 0, orange: 0.66, red: 0.78 }, ready: null, rim: [0.3, 0.42, 0.08], sel: [0.83, 1.0, 0.36] },
-    titan: { base: [0.72, 0.73, 0.75], bone: [0.82, 0.82, 0.82], tint: { green: 0, orange: 0.62, red: 0.74 }, ready: null, rim: [0.06, 0.06, 0.06], sel: [0.71, 0.95, 0.24] },
-    neon: { base: [0.25, 0.27, 0.28], bone: [0.33, 0.35, 0.35], tint: { green: 0.55, orange: 0.78, red: 0.86 }, ready: '#B5F23D', rim: [0.4, 0.55, 0.12], sel: [0.9, 1.0, 0.5] },
-  };
-  let TH = THEMES.titan; // v2.1: wybór Grega (2026-12-10) — jasne srebro, kolor tylko na zmęczonych mięśniach
-  // v2.0.1 (Greg): przybliżenie max 1,75× (było 6×) — od ok. 2× widać poszarpane brzegi kolorów partii (test 1,5–6×).
-  const FOV = 22 * Math.PI / 180, ZOOM_MAX = 1.75, TURN = Math.PI / 300;
-  let CUT = 1392; // mm (oś z modelu: stopy ok. −78, czubek głowy 1641) — cięcie w połowie szyi
-  const URL_BIN = 'body.bin';
+  const NG = 18, CUT = 1392, FLOOR = -78, BH = CUT - FLOOR; // mm: cięcie w połowie szyi, podłoga, wysokość
+  // Kolor zmęczonej partii (liniowy) i siła zabarwienia; „gotowe” = czysty Tytan (wybór Grega 2026-12-10).
+  const TINT = { red: [0.30, 0.016, 0.014, 0.94], orange: [0.38, 0.092, 0.008, 0.92], green: [0, 0, 0, 0] };
+  const FOV = 20 * Math.PI / 180, ZOOM_MAX = 1.75, TURN = Math.PI / 300;
+  const URL_BIN = 'figure.bin';
 
   // ---------- Macierze 4×4 (kolumnowo, jak w WebGL) ----------
   const mul = (a, b) => {
@@ -36,155 +26,157 @@ const Body3D = (() => {
     }
     return o;
   };
-  const rotX = (t) => { const c = Math.cos(t), s = Math.sin(t); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
-  const rotY = (t) => { const c = Math.cos(t), s = Math.sin(t); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
-  const persp = (fov, asp, n, f) => {
-    const t = 1 / Math.tan(fov / 2);
-    return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]);
+  const V3 = {
+    sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
   };
 
   // ---------- Shadery ----------
-  const VS = `attribute vec3 aP; attribute vec3 aN; attribute float aG;
-uniform mat4 uMVP; uniform mat3 uNR; uniform vec3 uLo; uniform float uSc;
-uniform vec3 uCol[${NG}]; uniform float uSel;
-varying vec3 vN; varying vec3 vC; varying float vS; varying float vZ;
+  const HEAD = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2DShadow;
+`;
+  // Pozycja (uint16 → mm) i normalna (ośmiościan, 2 liczby) — wspólne dla ciała i cienia.
+  const MESH = `layout(location=0) in vec3 aP; layout(location=1) in vec2 aN; layout(location=2) in vec4 aG;
+uniform vec3 uLo; uniform float uSc;
+vec3 pos() { return uLo + aP * uSc; }
+vec3 nor() { vec3 m = vec3(aN, 1.0 - abs(aN.x) - abs(aN.y)); if (m.z < 0.0) m.xy = (1.0 - abs(m.yx)) * vec2(m.x >= 0.0 ? 1.0 : -1.0, m.y >= 0.0 ? 1.0 : -1.0); return normalize(m); }
+`;
+  const LIGHT = `uniform mat4 uView, uLight; uniform vec3 uKey; uniform sampler2DShadow uSh;
+float shade(vec3 p, float bias) {
+  vec4 l = uLight * vec4(p, 1.0); vec3 q = vec3(l.xy * 0.5 + 0.5, l.z - bias);
+  float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, v = 0.0;
+  for (int k = 0; k < 12; k++) { float r = sqrt((float(k) + 0.5) / 12.0) * 0.0052, t = a + float(k) * 2.399963; v += texture(uSh, vec3(q.xy + r * vec2(cos(t), sin(t)), q.z)); }
+  return v / 12.0;
+}
+vec3 tone(vec3 x) { x *= 0.92; return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+`;
+  const SVS = HEAD + MESH + `uniform mat4 uLight; void main() { vec4 q = uLight * vec4(pos(), 1.0); gl_Position = vec4(q.xy, q.z * 2.0 - 1.0, 1.0); }`;
+  const SFS = HEAD + `void main() {}`;
+  const VS = HEAD + MESH + `uniform mat4 uMVP; uniform vec4 uCol[${NG}]; uniform float uSel;
+out vec3 vP; out vec3 vN; out float vAO; out vec4 vC; out float vS;
 void main() {
-  vec3 p = uLo + aP * uSc;
-  vZ = p.z;
-  vC = uCol[int(aG + 0.5)];
-  vS = (aG > 0.5 && abs(aG - uSel) < 0.5) ? 1.0 : 0.0;
-  vN = uNR * aN;
-  gl_Position = uMVP * vec4(p, 1.0);
+  vP = pos(); vN = nor(); vAO = aG.y / 255.0; float e = aG.z / 255.0; int k = int(aG.x + 0.5);
+  vC = uCol[k] * vec4(1.0, 1.0, 1.0, e); vS = (k > 0 && k < 16 && abs(aG.x - uSel) < 0.5) ? e : 0.0;
+  gl_Position = uMVP * vec4(vP, 1.0);
 }`;
-  // 2.7.0 (Greg: „sylwetka jak z gry”): światło studyjne — główne z lewej góry, chłodne kontrowe z tyłu, miękkie wypełnienie;
-  // połysk Tytan = ostry odblask + odbicie dużego „softboxa” (lustrzany kierunek), obwódka = jasna krawędź sylwetki (Fresnel).
-  const FS = `precision highp float;
-varying vec3 vN; varying vec3 vC; varying float vS; varying float vZ;
-uniform float uPulse; uniform float uCut; uniform vec3 uRim; uniform vec3 uSelC;
+  const FS = HEAD + LIGHT + `in vec3 vP; in vec3 vN; in float vAO; in vec4 vC; in float vS; out vec4 o;
+uniform float uSelA, uRefl;
+vec3 spec(vec3 n, vec3 v, vec3 l, float r, vec3 f0) { // połysk satynowego metalu (GGX)
+  vec3 h = normalize(v + l); float nl = clamp(dot(n, l), 0.0, 1.0), nv = max(dot(n, v), 0.05), nh = clamp(dot(n, h), 0.0, 1.0), vh = clamp(dot(v, h), 0.0, 1.0), a = r * r, a2 = a * a;
+  float d = nh * nh * (a2 - 1.0) + 1.0, k = (r + 1.0) * (r + 1.0) / 8.0;
+  return (f0 + (1.0 - f0) * pow(1.0 - vh, 5.0)) * (a2 / (3.14159 * d * d)) * nl / (4.0 * (nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
+}
 void main() {
-  if (vZ > uCut) discard; // bez głowy
-  float ln = length(vN);
-  vec3 n = ln > 1e-4 ? vN / ln : vec3(0.0, 0.0, 1.0);
-  if (n.z < 0.0) n = -n; // strona od widza (wnętrze, zawinięty trójkąt) — oświetlona jak przód
-  vec3 V = vec3(0.0, 0.0, 1.0);
-  vec3 L = normalize(vec3(-0.45, 0.6, 0.66));
-  float h = dot(n, L) * 0.5 + 0.5;
-  float key = h * h;
-  float fill = max(dot(n, normalize(vec3(0.75, 0.05, 0.5))), 0.0) * 0.16;
-  float amb = mix(0.24, 0.40, n.y * 0.5 + 0.5); // ciemniej od dołu = głębia
-  float fres = 1.0 - max(n.z, 0.0);
-  float edge = fres * fres;
-  vec3 r = reflect(-V, n);
-  float box = smoothstep(0.80, 0.97, dot(r, normalize(vec3(-0.55, 0.7, 0.45)))); // softbox z lewej góry
-  float strip = smoothstep(0.86, 0.98, dot(r, normalize(vec3(0.85, 0.25, 0.45)))) * 0.5; // wąski pas z prawej
-  float sp = pow(max(dot(n, normalize(L + V)), 0.0), 56.0);
-  vec3 c = vC;
-  if (vS > 0.5) c = mix(c, uSelC, 0.35 + 0.15 * uPulse);
-  vec3 col = c * (amb + 0.68 * key + fill) * (1.0 - 0.22 * edge);
-  col += vec3(0.95, 0.97, 1.0) * (0.22 * sp + 0.13 * box + 0.08 * strip);
-  float back = max(dot(n, normalize(vec3(0.7, 0.35, -0.6))), 0.0) + 0.35;
-  col += vec3(0.62, 0.70, 0.82) * smoothstep(0.45, 0.95, fres) * back * 0.30; // chłodna obwódka od światła z tyłu
-  col += uRim * edge;
-  gl_FragColor = vec4(min(col, vec3(1.0)), 1.0);
+  if (vP.z > ${CUT}.0) discard;
+  float fade = 1.0;
+  if (uRefl > 0.5) { fade = 1.0 - smoothstep(0.0, 330.0, vP.z - (${FLOOR}.0)); if (fade <= 0.001) discard; fade *= fade * 0.20; }
+  vec3 n = normalize(vN), nv = normalize((uView * vec4(n, 0.0)).xyz), V = normalize(-(uView * vec4(vP, 1.0)).xyz);
+  if (dot(nv, V) < 0.0) nv = normalize(nv - 2.0 * dot(nv, V) * V);
+  float NV = clamp(dot(nv, V), 0.0, 1.0), ao = vAO, sd = shade(vP + n * 3.0, 0.0015);
+  vec3 kv = normalize((uView * vec4(uKey, 0.0)).xyz);
+  vec3 base = mix(vec3(0.088, 0.092, 0.101), vC.rgb, vC.a);
+  float sel = vS * uSelA; base = mix(base, vec3(0.19, 0.33, 0.02), sel * 0.94);
+  float cav = mix(ao, ao * ao, 0.6), kd = clamp((dot(nv, kv) + 0.10) / 1.10, 0.0, 1.0) * mix(0.10, 1.0, sd);
+  vec3 fillD = normalize(vec3(0.92, 0.10, 0.38)), topD = normalize(vec3(0.0, 0.95, 0.30));
+  vec3 L = vec3(1.0, 0.975, 0.94) * 2.5 * kd * mix(0.6, 1.0, ao);
+  L += vec3(0.60, 0.72, 0.95) * 0.30 * clamp(dot(nv, fillD) * 0.6 + 0.4, 0.0, 1.0) * cav;
+  L += vec3(0.86, 0.90, 1.0) * 0.24 * (nv.y * 0.5 + 0.5) * cav;
+  vec3 c = base * L, f0 = mix(vec3(0.06), base, 0.45);
+  c += spec(nv, V, kv, 0.44, f0) * vec3(1.0, 0.98, 0.95) * 2.6 * mix(0.06, 1.0, sd) * ao;
+  c += spec(nv, V, topD, 0.52, f0) * vec3(0.85, 0.92, 1.0) * 0.9 * cav;
+  c += spec(nv, V, fillD, 0.40, f0) * vec3(0.68, 0.82, 1.0) * 1.1 * cav;
+  float rim = pow(1.0 - NV, 3.0), rl = clamp(dot(nv, normalize(vec3(-0.70, 0.25, -0.67))) + 0.35, 0.0, 1.0), rr = clamp(dot(nv, normalize(vec3(0.80, 0.25, -0.55))) + 0.35, 0.0, 1.0);
+  c += rim * ao * (vec3(0.90, 0.95, 1.0) * 0.42 * rl + vec3(0.62, 0.80, 1.0) * 0.70 * rr);
+  c += vec3(0.20, 0.42, 0.02) * sel * (0.05 + 0.45 * pow(1.0 - NV, 2.0));
+  c = tone(c); c = mix(c, c * smoothstep(0.0, 1.0, (${CUT}.0 - vP.z) / 34.0 + 0.10), 0.85); // szyja gaśnie, zamiast kończyć się cięciem
+  o = vec4(srgb(c) * fade, fade);
 }`;
-  // 2.7.0: miękki cień pod stopami — elipsa na podłodze (obraca się razem z sylwetką, w perspektywie).
-  const GVS = `attribute vec2 aQ; uniform mat4 uMVP; uniform vec3 uO; uniform vec2 uR; varying vec2 vQ;
-void main() { vQ = aQ; gl_Position = uMVP * vec4(uO + vec3(aQ * uR, 0.0), 1.0); }`;
-  const GFS = `precision mediump float; varying vec2 vQ; uniform float uA;
-void main() { float d = length(vQ); float a = 1.0 - smoothstep(0.0, 1.0, d); gl_FragColor = vec4(0.0, 0.0, 0.0, uA * a * a); }`;
-  // Dotyk: numer partii nie może się „rozmywać” między wierzchołkami (np. ścięgno 16 i mięsień 0 dawały w środku
-  // trójkąta 8 = najszersze). v1.7: każdy wierzchołek niesie „głos” na swoją partię (0 = brak), piksel bierze
-  // partię najbliższego wierzchołka — bez wartości pośrednich.
-  const PVS = `attribute vec3 aP; attribute float aG; uniform mat4 uMVP; uniform vec3 uLo; uniform float uSc;
-varying vec4 vA; varying vec4 vB; varying vec4 vC; varying vec4 vD; varying float vZ;
+  // Podłoga: plama światła, na której leży prawdziwy cień sylwetki.
+  const GVS = HEAD + `layout(location=0) in vec2 aQ; uniform mat4 uMVP; out vec2 vQ; out vec3 vP;
+void main() { vQ = aQ; vP = vec3(aQ * 430.0, ${FLOOR}.0); gl_Position = uMVP * vec4(vP, 1.0); }`;
+  const GFS = HEAD + LIGHT + `in vec2 vQ; in vec3 vP; out vec4 o;
+void main() { float pool = pow(1.0 - smoothstep(0.0, 1.0, length(vQ)), 1.7), a = 0.45 * pool; vec3 c = vec3(0.52, 0.56, 0.62) * 0.444 * mix(0.18, 1.0, shade(vP, 0.002)); o = vec4(srgb(c) * a, a); }`;
+  // Dotyk: numer partii bez rozmycia między wierzchołkami (flat).
+  const PVS = HEAD + MESH + `uniform mat4 uMVP; flat out float vG; out float vZ;
+void main() { vec3 p = pos(); vZ = p.z; vG = (aG.x > 0.5 && aG.x < 15.5) ? aG.x : 0.0; gl_Position = uMVP * vec4(p, 1.0); }`;
+  const PFS = HEAD + `flat in float vG; in float vZ; out vec4 o; void main() { if (vZ > ${CUT}.0) discard; o = vec4(vG / 15.0, 0.0, 0.0, 1.0); }`;
+  // Taśma miarki: owija się od przodu do tyłu (uProg), kreska co 1 cm, dłuższa co 5 cm.
+  const TVS = HEAD + `layout(location=0) in vec4 aP; layout(location=1) in vec4 aN; uniform mat4 uMVP; out vec3 vP; out vec3 vN; out float vD; out float vE; out float vF;
+void main() { vP = aP.xyz; vD = aP.w; vN = vec3(aN.xy, 0.0); vE = aN.z; vF = aN.w; gl_Position = uMVP * vec4(vP, 1.0); }`;
+  const TFS = HEAD + LIGHT + `in vec3 vP; in vec3 vN; in float vD; in float vE; in float vF; out vec4 o; uniform float uProg; uniform vec3 uC;
 void main() {
-  float g = (aG > 0.5 && aG < 15.5) ? aG : 0.0;
-  vA = vec4(equal(vec4(g), vec4(0.0, 1.0, 2.0, 3.0))); vB = vec4(equal(vec4(g), vec4(4.0, 5.0, 6.0, 7.0)));
-  vC = vec4(equal(vec4(g), vec4(8.0, 9.0, 10.0, 11.0))); vD = vec4(equal(vec4(g), vec4(12.0, 13.0, 14.0, 15.0)));
-  vec3 p = uLo + aP * uSc; vZ = p.z; gl_Position = uMVP * vec4(p, 1.0);
-}`;
-  const PFS = `precision mediump float; varying vec4 vA; varying vec4 vB; varying vec4 vC; varying vec4 vD; varying float vZ; uniform float uCut;
-#define T(v, i) if (v > best) { best = v; id = i; }
-void main() {
-  if (vZ > uCut) discard;
-  float best = vA.x, id = 0.0;
-  T(vA.y, 1.0) T(vA.z, 2.0) T(vA.w, 3.0) T(vB.x, 4.0) T(vB.y, 5.0) T(vB.z, 6.0) T(vB.w, 7.0)
-  T(vC.x, 8.0) T(vC.y, 9.0) T(vC.z, 10.0) T(vC.w, 11.0) T(vD.x, 12.0) T(vD.y, 13.0) T(vD.z, 14.0) T(vD.w, 15.0)
-  gl_FragColor = vec4(id / 15.0, 0.0, 0.0, 1.0);
-}`;
-
-  // 2.7.0 (Greg: taśmy miarki owinięte wokół ciała w 3D): wstęga z wierzchołków przekroju modelu na wysokości pomiaru.
-  // aT = odległość kątowa od przodu ciała (0 przód … 1 tył) — taśma „owija się” od przodu do tyłu (uProg).
-  const TVS = `attribute vec3 aP; attribute vec3 aN; attribute float aT;
-uniform mat4 uMVP; uniform mat3 uNR; varying vec3 vN; varying float vT;
-void main() { vN = uNR * aN; vT = aT; gl_Position = uMVP * vec4(aP, 1.0); }`;
-  const TFS = `precision mediump float; varying vec3 vN; varying float vT; uniform float uProg; uniform vec3 uC;
-void main() {
-  if (vT > uProg) discard;
-  float ln = length(vN); vec3 n = ln > 1e-4 ? vN / ln : vec3(0.0, 0.0, 1.0);
-  vec3 L = normalize(vec3(-0.45, 0.6, 0.66));
-  float d = dot(n, L) * 0.5 + 0.5;
-  float s = pow(max(dot(n, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 24.0) * 0.3;
-  gl_FragColor = vec4(uC * (0.42 + 0.7 * d) + vec3(s), 1.0);
+  float w = fwidth(vD) * 0.7;
+  if (min(vF, 1.0 - vF) * 2.0 > uProg) discard;
+  vec3 nv = normalize((uView * vec4(vN, 0.0)).xyz), V = normalize(-(uView * vec4(vP, 1.0)).xyz), kv = normalize((uView * vec4(uKey, 0.0)).xyz);
+  if (dot(nv, V) < 0.0) discard;
+  float sd = shade(vP + vN * 4.0, 0.002), m = mod(vD, 10.0), big = mod(vD, 50.0);
+  float t = 1.0 - smoothstep(0.7, 0.7 + w, min(m, 10.0 - m)), T = 1.0 - smoothstep(1.0, 1.0 + w, min(big, 50.0 - big));
+  float ink = max(t * step(0.25, vE), T * step(-0.35, vE)) * clamp(1.6 - w * 0.55, 0.0, 1.0);
+  vec3 b = mix(uC, vec3(0.02, 0.03, 0.01), ink * 0.85);
+  vec3 c = b * (0.38 + 1.35 * clamp(dot(nv, kv), 0.0, 1.0) * mix(0.3, 1.0, sd)) + 0.10 * pow(1.0 - clamp(dot(nv, V), 0.0, 1.0), 3.0);
+  o = vec4(srgb(tone(c * mix(0.62, 1.0, smoothstep(1.0, 0.8, abs(vE))))), 1.0);
 }`;
   // Miejsca pomiarów (mm w modelu): klucz, wysokość, zakres x (strona ciała). x > 0 = lewa strona ciała (prawa na ekranie).
   const TAPES = [
     ['shoulders', 1270, -300, 300, 9], ['chest', 1180, -172, 172, 9], ['waist', 985, -150, 150, 9], ['hips', 815, -170, 170, 9],
-    ['armL', 1060, 165, 300, 7], ['armR', 1060, -300, -165, 7], ['foreL', 930, 160, 300, 7], ['foreR', 930, -300, -160, 7],
-    ['thighL', 600, 2, 200, 7], ['thighR', 600, -200, -2, 7], ['calfL', 290, 2, 200, 7], ['calfR', 290, -200, -2, 7],
+    ['armL', 1100, 158, 320, 7], ['armR', 1100, -320, -158, 7], ['foreL', 955, 165, 320, 7], ['foreR', 955, -320, -165, 7],
+    ['thighL', 600, 2, 200, 7], ['thighR', 600, -200, -2, 7], ['calfL', 245, 2, 200, 7], ['calfR', 245, -200, -2, 7],
   ];
-  const NB = 64;
+  // Miarka naciąga się jak prawdziwa: otoczka wypukła przekroju (nie wpada w bruzdy), równe odstępy, lekkie wygładzenie.
   function buildTapes(P, lo, sc) {
-    const pts = TAPES.map(() => []);
-    for (let v = 0; v < P.length; v += 3) {
+    const pts = TAPES.map(() => []), N = 144, data = [], list = {};
+    for (let v = 0; v < P.length; v += 4) {
       const z = lo[2] + P[v + 2] * sc;
       for (let i = 0; i < TAPES.length; i++) {
         const t = TAPES[i];
-        if (Math.abs(z - t[1]) >= 6) continue;
+        if (Math.abs(z - t[1]) >= t[4]) continue;
         const x = lo[0] + P[v] * sc;
-        if (x >= t[2] && x <= t[3]) pts[i].push(x, lo[1] + P[v + 1] * sc);
+        if (x >= t[2] && x <= t[3]) pts[i].push([x, lo[1] + P[v + 1] * sc]);
       }
     }
-    const data = [], out = {};
-    TAPES.forEach(([k, z, , , h], i) => {
-      const q = pts[i];
-      if (q.length < 20) return;
-      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-      for (let j = 0; j < q.length; j += 2) { x0 = Math.min(x0, q[j]); x1 = Math.max(x1, q[j]); y0 = Math.min(y0, q[j + 1]); y1 = Math.max(y1, q[j + 1]); }
-      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, r = new Float32Array(NB);
-      for (let j = 0; j < q.length; j += 2) {
-        const dx = q[j] - cx, dy = q[j + 1] - cy, b = Math.floor(((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI)) * NB) % NB;
-        r[b] = Math.max(r[b], Math.hypot(dx, dy));
+    const half = (q) => {
+      const h = [];
+      for (const x of q) {
+        while (h.length > 1) { const a = h[h.length - 2], b = h[h.length - 1]; if ((b[0] - a[0]) * (x[1] - a[1]) - (b[1] - a[1]) * (x[0] - a[0]) > 0) break; h.pop(); }
+        h.push(x);
       }
-      for (let b = 0; b < NB; b++) if (!r[b]) { // puste przedziały: średnia najbliższych pełnych
-        let a = 1, c = 1;
-        while (!r[(b - a + NB) % NB] && a < NB) a++;
-        while (!r[(b + c) % NB] && c < NB) c++;
-        r[b] = (r[(b - a + NB) % NB] * c + r[(b + c) % NB] * a) / (a + c);
+      h.pop(); return h;
+    };
+    TAPES.forEach(([k, z, , , hh], i) => {
+      const q = pts[i].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      if (q.length < 7) return;
+      const hull = half(q).concat(half(q.slice().reverse())), n = hull.length, cum = [0];
+      for (let j = 0; j < n; j++) { const a = hull[j], b = hull[(j + 1) % n]; cum.push(cum[j] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+      let r = [];
+      for (let j = 0, e = 0; j < N; j++) {
+        const s = cum[n] * j / N; while (cum[e + 1] < s) e++;
+        const a = hull[e], b = hull[(e + 1) % n], f = (s - cum[e]) / ((cum[e + 1] - cum[e]) || 1);
+        r.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
       }
-      const sm = r.map((v, b) => (r[(b + NB - 1) % NB] + 2 * v + r[(b + 1) % NB]) / 4);
-      const start = data.length / 7;
-      let fx = 0, fy = 0, fd = -2, lx = 0, ly = 0;
-      for (let b = 0; b <= NB; b++) {
-        const bb = b % NB, a = ((bb + 0.5) / NB) * 2 * Math.PI - Math.PI, rr = Math.max(r[bb] + 2, sm[bb] + 4);
-        const ux = Math.cos(a), uy = Math.sin(a), x = cx + ux * rr, y = cy + uy * rr;
-        const t = Math.abs(Math.atan2(x - cx, -(y - cy))) / Math.PI;
-        data.push(x, y, z + h, ux, uy, 0, t, x, y, z - h, ux, uy, 0, t);
-        if (-uy > fd) { fd = -uy; fx = x; fy = y; } // przód ciała = y ujemne
-        if (k.endsWith('L') ? x > lx || !lx : x < lx || !lx) { lx = x; ly = y; }
+      for (let g = 0; g < 4; g++) r = r.map((c, j) => { const a = r[(j + N - 1) % N], b = r[(j + 1) % N]; return [(a[0] + 2 * c[0] + b[0]) / 4, (a[1] + 2 * c[1] + b[1]) / 4]; });
+      let f0 = 0, sd = r[0];
+      r.forEach((c, j) => { if (c[1] < r[f0][1]) f0 = j; if (k.endsWith('L') ? c[0] > sd[0] : c[0] < sd[0]) sd = c; });
+      const start = data.length / 8; let d = 0;
+      for (let j = 0; j <= N; j++) {
+        const m = (f0 + j) % N, a = r[(m + N - 1) % N], b = r[(m + 1) % N], c = r[m], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l;
+        for (const e of [-1, 1]) data.push(c[0] + nx * 1.6, c[1] + ny * 1.6, z + e * hh, d, nx, ny, e, j / N);
+        d += Math.hypot(b[0] - c[0], b[1] - c[1]);
       }
-      out[k] = { start, n: (NB + 1) * 2, front: [fx, fy, z], side: [lx, ly, z] };
+      list[k] = { start, n: (N + 1) * 2, front: [r[f0][0], r[f0][1], z], side: [sd[0], sd[1], z] };
     });
-    return { data: new Float32Array(data), list: out };
+    return { data: new Float32Array(data), list };
   }
 
   // ---------- Stan ----------
-  let canvas = null, gl = null, prog = null, pprog = null, tprog = null, gprog = null, gbuf = null, U = {}, PU = {}, TU = {}, GU = {}, state = null;
+  let canvas = null, gl = null, prog = null, pprog = null, tprog = null, gprog = null, sprog = null, gvao = null, shTex = null, shFb = null, U = {}, PU = {}, TU = {}, GU = {}, SU = {}, state = null;
   let regenRs = {}, mode = 'regen', tapeProg = 1, tapeT = 0, tagsEl = null, tagList = [], lastMvp = null, infoDef = '';
   let model = null, loading = null, failed = false, slotEl = null, infoEl = null, tipEl = null, msgEl = null, lastRs = {};
-  let yaw = 0, pitch = 0, zoom = 1, panX = 0, panY = 0, sel = -1, pulse = 0, introDone = false;
-  const cols = new Float32Array(NG * 3);
+  let yaw = 0, pitch = 0, zoom = 1, panX = 0, panY = 0, sel = -1, pulse = 1, introDone = false;
+  const cols = new Float32Array(NG * 4);
 
+  const SHN = 2048;
   function shader(type, src) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src); gl.compileShader(s);
@@ -200,6 +192,17 @@ void main() {
     for (const u of uniforms) store[u] = gl.getUniformLocation(p, u);
     return p;
   }
+  // iPhone potrafi zabrać kontekst grafiki (mało pamięci, dłuższy pobyt w tle). Stare płótno jest wtedy do wyrzucenia:
+  // zapominam je razem z modelem, a mount() robi nowe — od razu albo po powrocie do aplikacji.
+  let wasLost = false;
+  function drop() {
+    for (const t of [raf, tapeT, colT]) if (t) cancelAnimationFrame(t);
+    raf = tapeT = 0; colT = tween = gest = null; vel = 0; ptrs.clear();
+    canvas.remove();
+    state = null; model = loading = fbo = canvas = null; wasLost = true; sel = -1;
+    const again = () => { if (slotEl && slotEl.isConnected) api.mount(slotEl, regenRs, null, { mode, tags: tagList }); };
+    if (document.visibilityState === 'hidden') document.addEventListener('visibilitychange', again, { once: true }); else again();
+  }
   function init() {
     if (state !== null) return state;
     state = false;
@@ -207,18 +210,27 @@ void main() {
       canvas = document.createElement('canvas');
       canvas.className = 'b3-canvas';
       const opt = { antialias: true, alpha: true };
-      gl = canvas.getContext('webgl2', opt) || canvas.getContext('webgl', opt);
-      if (!gl) return false;
-      const gl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
-      if (!gl2 && !gl.getExtension('OES_element_index_uint')) return false;
-      prog = program(VS, FS, ['uMVP', 'uNR', 'uLo', 'uSc', 'uCol', 'uSel', 'uPulse', 'uCut', 'uRim', 'uSelC'], U);
-      pprog = program(PVS, PFS, ['uMVP', 'uLo', 'uSc', 'uCut'], PU);
-      tprog = program(TVS, TFS, ['uMVP', 'uNR', 'uProg', 'uC'], TU);
-      gprog = program(GVS, GFS, ['uMVP', 'uO', 'uR', 'uA'], GU);
-      gbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, gbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl = canvas.getContext('webgl2', opt);
+      if (!gl || typeof DecompressionStream === 'undefined') return false;
+      const SH = ['uView', 'uLight', 'uKey', 'uSh'];
+      prog = program(VS, FS, ['uMVP', 'uLo', 'uSc', 'uCol', 'uSel', 'uSelA', 'uRefl', ...SH], U);
+      pprog = program(PVS, PFS, ['uMVP', 'uLo', 'uSc'], PU);
+      tprog = program(TVS, TFS, ['uMVP', 'uProg', 'uC', ...SH], TU);
+      gprog = program(GVS, GFS, ['uMVP', ...SH], GU);
+      sprog = program(SVS, SFS, ['uLight', 'uLo', 'uSc'], SU);
+      gvao = gl.createVertexArray(); gl.bindVertexArray(gvao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+      shTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shTex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHN, SHN);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      shFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shFb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shTex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.enable(gl.DEPTH_TEST);
       bindEvents();
-      canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); state = false; });
+      const own = canvas;
+      own.addEventListener('webglcontextlost', () => { if (own === canvas && state) drop(); });
       state = true;
     } catch (err) {
       console.warn('Siłka 3D:', err);
@@ -227,57 +239,40 @@ void main() {
     return state;
   }
 
-  // ---------- Model z pliku body.bin ----------
-  // Układ GGB2: 'GGB2', nV, nT, liczba siatek (uint32), lo[3], skala (float32); tabela siatek (początek, wierzchołki,
-  // trójkąty — uint32 ×3); pozycje uint16×3; partie uint8; (wyrównanie do 2); indeksy uint16 liczone od początku siatki.
+  // ---------- Model z pliku figure.bin ----------
+  // SLW1 (po rozpakowaniu gzip, zapis: tools/pack_figure.py): 'SLW1', nV, nT (uint32), lo[3], skala (float32); potem różnice
+  // w zygzaku, bajty osobno: pozycja x, y, z (16 bitów), normalna (ośmiościan, 2 × 12 bitów), partia, światło (AO),
+  // pewność partii (po 8), trójkąty: ile wierzchołków wstecz od najnowszego (0 = nowy, 24 bity).
   function parse(buf) {
-    const dv = new DataView(buf);
-    if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'GGB2') throw new Error('zły plik');
-    const nV = dv.getUint32(4, true), nT = dv.getUint32(8, true), nM = dv.getUint32(12, true);
-    const lo = [dv.getFloat32(16, true), dv.getFloat32(20, true), dv.getFloat32(24, true)], sc = dv.getFloat32(28, true);
-    let off = 32;
-    const meshes = [];
-    for (let i = 0; i < nM; i++, off += 12) meshes.push([dv.getUint32(off, true), dv.getUint32(off + 8, true)]);
-    const P = new Uint16Array(buf.slice(off, off + nV * 6)); off += nV * 6;
-    const G = new Uint8Array(buf, off, nV); off += nV; off += off & 1;
-    const L = new Uint16Array(buf.slice(off, off + nT * 6));
-    const I = new Uint32Array(nT * 3);
-    let k = 0;
-    for (const [base, tris] of meshes) for (let e = k + tris * 3; k < e; k++) I[k] = L[k] + base;
-    // Normalne z trójkątów (gładkie w obrębie każdego mięśnia/kości — w pliku wierzchołki się nie współdzielą).
-    const acc = new Float32Array(nV * 3);
-    for (let t = 0; t < I.length; t += 3) {
-      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
-      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
-      const vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      acc[a] += nx; acc[a + 1] += ny; acc[a + 2] += nz;
-      acc[b] += nx; acc[b + 1] += ny; acc[b + 2] += nz;
-      acc[c] += nx; acc[c + 1] += ny; acc[c + 2] += nz;
-    }
-    const N = new Int8Array(nV * 4);
-    for (let v = 0; v < nV; v++) {
-      const x = acc[v * 3], y = acc[v * 3 + 1], z = acc[v * 3 + 2], l = Math.hypot(x, y, z) || 1;
-      N[v * 4] = Math.round(x / l * 127); N[v * 4 + 1] = Math.round(y / l * 127); N[v * 4 + 2] = Math.round(z / l * 127);
-    }
-    // Środek ciała i wysokość — do kadrowania (bez głowy: góra = cięcie CUT).
-    let zMin = 65535, zMax = 0;
-    for (let v = 2; v < P.length; v += 3) { if (P[v] < zMin) zMin = P[v]; if (P[v] > zMax) zMax = P[v]; }
-    const z0 = lo[2] + zMin * sc, z1 = Math.min(lo[2] + zMax * sc, CUT);
-    return { nT, P, G, N, I, lo, sc, center: [0, -105, (z0 + z1) / 2], height: z1 - z0, tapes: buildTapes(P, lo, sc) };
+    const dv = new DataView(buf), B = new Uint8Array(buf);
+    if (String.fromCharCode(B[0], B[1], B[2], B[3]) !== 'SLW1') throw new Error('zły plik');
+    const nV = dv.getUint32(4, true), nT = dv.getUint32(8, true), lo = [12, 16, 20].map((o) => dv.getFloat32(o, true)), sc = dv.getFloat32(24, true);
+    let off = 28;
+    const col = (out, st, at, bits, map) => {
+      const m = (1 << bits) - 1, two = bits > 8, hi = off + nV; let p = 0;
+      for (let i = 0; i < nV; i++) { const z = two ? B[off + i] | B[hi + i] << 8 : B[off + i]; p = (p + (z & 1 ? m - (z >> 1) : z >> 1)) & m; out[i * st + at] = map ? map(p) : p; }
+      off += two ? nV * 2 : nV;
+    };
+    const P = new Uint16Array(nV * 4), N = new Int16Array(nV * 2), G = new Uint8Array(nV * 4), I = new Uint32Array(nT * 3), n12 = (p) => Math.max(-32767, (p << 4) + 8 - 32768);
+    for (let c = 0; c < 3; c++) col(P, 4, c, 16);
+    for (let c = 0; c < 2; c++) col(N, 2, c, 12, n12);
+    for (let c = 0; c < 3; c++) col(G, 4, c, 8);
+    const n = nT * 3; let top = 0;
+    for (let i = 0; i < n; i++) { const d = B[off + i] | B[off + n + i] << 8 | B[off + 2 * n + i] << 16; I[i] = d ? top - d : top++; }
+    return { nT, P, G, N, I, lo, sc, tapes: buildTapes(P, lo, sc) };
   }
   function upload(m) {
-    const buf = (data, target = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
-    m.bP = buf(m.P); m.bN = buf(m.N); m.bG = buf(m.G); m.bI = buf(m.I, gl.ELEMENT_ARRAY_BUFFER);
-    m.bT = buf(m.tapes.data); m.tapes.data = null;
-    m.P = m.N = m.G = m.I = null; // dane siedzą już w karcie graficznej
-  }
-  function attrib(p, name, b, size, type, norm, stride) {
-    const l = gl.getAttribLocation(p, name);
-    if (l < 0) return;
-    gl.bindBuffer(gl.ARRAY_BUFFER, b);
-    gl.enableVertexAttribArray(l);
-    gl.vertexAttribPointer(l, size, type, norm, stride, 0);
+    const buf = (data, target = gl.ARRAY_BUFFER) => { gl.bindBuffer(target, gl.createBuffer()); gl.bufferData(target, data, gl.STATIC_DRAW); };
+    const at = (l, size, type, norm, stride, o = 0) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, type, norm, stride, o); };
+    m.vao = gl.createVertexArray(); gl.bindVertexArray(m.vao);
+    buf(m.P); at(0, 3, gl.UNSIGNED_SHORT, false, 8); buf(m.N); at(1, 2, gl.SHORT, true, 4); buf(m.G); at(2, 4, gl.UNSIGNED_BYTE, false, 4);
+    buf(m.I, gl.ELEMENT_ARRAY_BUFFER);
+    m.tvao = gl.createVertexArray(); gl.bindVertexArray(m.tvao);
+    buf(m.tapes.data); at(0, 4, gl.FLOAT, false, 32); at(1, 4, gl.FLOAT, false, 32, 16);
+    gl.bindVertexArray(null);
+    m.z = Array.from({ length: NG }, () => [Infinity, -Infinity]); // wysokość partii — do kadru w still()
+    for (let i = 0; i < m.G.length; i += 4) { const q = m.z[Math.min(NG - 1, m.G[i])], z = m.lo[2] + m.P[i + 2] * m.sc; if (z < q[0]) q[0] = z; if (z > q[1]) q[1] = z; }
+    m.tapes.data = m.P = m.N = m.G = m.I = null; // dane siedzą już w karcie graficznej
   }
   // 2.7.0 (6e, szybszy start): model liczy osobny wątek z tym samym kodem parse/buildTapes (ok. 0,2 s na Macu, więcej
   // na iPhonie) — ekran i animacje nie przycinają. Bez wątku (albo przy jego błędzie): liczenie tutaj, po klatce.
@@ -286,7 +281,7 @@ void main() {
     return new Promise((res, rej) => {
       let w = null, url = '';
       try {
-        const src = `'use strict';const TAPES=${JSON.stringify(TAPES)},NB=${NB},CUT=${CUT};${buildTapes};${parse};` +
+        const src = `'use strict';const TAPES=${JSON.stringify(TAPES)};${buildTapes};${parse};` +
           'onmessage=(e)=>{try{const m=parse(e.data);postMessage(m,[m.P.buffer,m.G.buffer,m.N.buffer,m.I.buffer,m.tapes.data.buffer]);}' +
           'catch(x){postMessage({err:String(x&&x.message||x)});}};';
         url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
@@ -301,16 +296,19 @@ void main() {
   function load() {
     if (loading) return loading;
     const slow = setTimeout(() => { if (!model && !failed) showMsg('Wczytuję sylwetkę…'); }, 700); // napis tylko na wolnym telefonie
-    loading = fetch(URL_BIN)
-      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+    const me = loading = fetch(URL_BIN)
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); })
       .then(parseOff)
       .then((m) => {
-        clearTimeout(slow); model = m; upload(model); showMsg('');
+        clearTimeout(slow);
+        if (loading !== me) return; // kontekst przepadł w trakcie — model wczyta się do nowego płótna
+        model = m; upload(model); showMsg('');
         if (!reduceMotion()) canvas.classList.add('b3-in'); // sylwetka łagodnie się pojawia (z obrotem na start)
         draw();
       })
       .catch((err) => {
         clearTimeout(slow);
+        if (loading !== me) return;
         console.warn('Siłka 3D — model:', err);
         failed = true;
         if (slotEl && typeof bodyMap === 'function') slotEl.outerHTML = `<div class="b3-flat">${bodyMap(lastRs)}</div>`;
@@ -330,90 +328,55 @@ void main() {
     const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
     if (w && h && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; }
   }
-  // Model (mm; x = prawo-lewo, y = tył(+)/przód(−), z = góra) → widok: obrót, kadr, przybliżenie, przesunięcie.
+  // Model (mm; x = prawo-lewo, y = tył(+)/przód(−), z = góra). Kamera stoi z przodu, lekko z góry; obraca się ciało, światło stoi.
+  const rows = (a, b, c, d) => new Float32Array([a[0], b[0], c[0], d[0], a[1], b[1], c[1], d[1], a[2], b[2], c[2], d[2], a[3], b[3], c[3], d[3]]);
   function matrices() {
-    const m = model, half = m.height / 2 * 1.1, dist = half / Math.tan(FOV / 2);
-    const c = m.center;
-    const toWorld = new Float32Array([1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, -c[0], -(c[2] - 25), c[1], 1]); // 2.7.0: kadr 1,1 i −25 mm = miejsce na cień pod stopami // x→X, z→Y, −y→Z
-    const R = mul(rotX(pitch), rotY(yaw));
-    const view = mul(R, toWorld);
-    view[14] -= dist;
-    const asp = canvas.width / canvas.height;
-    const P = persp(FOV, asp, Math.max(50, dist - 1100), dist + 1100);
-    const Z = new Float32Array([zoom, 0, 0, 0, 0, zoom, 0, 0, 0, 0, 1, 0, panX, panY, 0, 1]);
-    // Z działa na współrzędnych po rzutowaniu: x' = zoom·x + pan·w
-    const ZP = mul(Z, P);
-    const rw = mul(R, toWorld);
-    const NR = new Float32Array([rw[0], rw[1], rw[2], rw[4], rw[5], rw[6], rw[8], rw[9], rw[10]]);
-    return { mvp: mul(ZP, view), NR };
+    const asp = canvas.width / canvas.height, dist = Math.max(BH * 1.10 / 2, 350 / asp) / Math.tan(FOV / 2) + 160, C = [0, 0, FLOOR + BH * 0.482];
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), rot = rows([cy, -sy, 0, 0], [sy, cy, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]);
+    const a = 0.045 + pitch, eye = [0, -dist * Math.cos(a), C[2] + dist * Math.sin(a)], f = V3.norm(V3.sub(C, eye)), r = [1, 0, 0], u = V3.cross(r, f);
+    const view = mul(rows([...r, -V3.dot(r, eye)], [...u, -V3.dot(u, eye)], [-f[0], -f[1], -f[2], V3.dot(f, eye)], [0, 0, 0, 1]), rot);
+    const t = 1 / Math.tan(FOV / 2) * zoom, n = dist - 900, fr = dist + 1500;
+    const P = new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, -panX, -panY, (fr + n) / (n - fr), -1, 0, 0, 2 * n * fr / (n - fr), 0]);
+    const k0 = V3.norm([-0.70, -0.56, 0.62]), key = [cy * k0[0] + sy * k0[1], -sy * k0[0] + cy * k0[1], k0[2]]; // z lewej, z przodu i z góry
+    const lx = V3.norm(V3.cross([0, 0, 1], key)), ly = V3.cross(key, lx), M = [0, 0, 640], rad = 830, dv = (q, d) => q.map((x) => x / d);
+    const light = rows([...dv(lx, rad), -V3.dot(lx, M) / rad], [...dv(ly, rad), -V3.dot(ly, M) / rad], [...dv(key, -2 * rad), 0.5 + V3.dot(key, M) / (2 * rad)], [0, 0, 0, 1]);
+    return { mvp: mul(P, view), view, key, light };
   }
-  function draw() {
-    if (!state || !model || !canvas.isConnected) return;
+  const FLIP = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 2 * FLOOR, 1]); // odbicie w podłodze
+  function lit(U1, m) { gl.uniformMatrix4fv(U1.uMVP, false, m.mvp); gl.uniformMatrix4fv(U1.uView, false, m.view); gl.uniformMatrix4fv(U1.uLight, false, m.light); gl.uniform3fv(U1.uKey, m.key); gl.uniform1i(U1.uSh, 0); }
+  function draw(off) {
+    if (!state || !model || (!canvas.isConnected && off !== 1)) return;
     // Bez przybliżenia pionowy ruch palca przewija stronę; po przybliżeniu cały dotyk należy do sylwetki.
     const ta = zoom > 1.01 ? 'none' : 'pan-y';
     if (canvas.style.touchAction !== ta) canvas.style.touchAction = ta;
-    resize();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const { mvp, NR } = matrices();
-    drawShadow(mvp);
-    gl.useProgram(prog);
-    attrib(prog, 'aP', model.bP, 3, gl.UNSIGNED_SHORT, false, 6);
-    attrib(prog, 'aN', model.bN, 3, gl.BYTE, true, 4);
-    attrib(prog, 'aG', model.bG, 1, gl.UNSIGNED_BYTE, false, 1);
-    gl.uniformMatrix4fv(U.uMVP, false, mvp);
-    gl.uniformMatrix3fv(U.uNR, false, NR);
-    gl.uniform3fv(U.uLo, model.lo);
-    gl.uniform1f(U.uSc, model.sc);
-    gl.uniform3fv(U.uCol, cols);
-    gl.uniform1f(U.uSel, sel);
-    gl.uniform1f(U.uPulse, pulse);
-    gl.uniform1f(U.uCut, CUT);
-    gl.uniform3fv(U.uRim, TH.rim);
-    gl.uniform3fv(U.uSelC, TH.sel);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.bI);
-    gl.drawElements(gl.TRIANGLES, model.nT * 3, gl.UNSIGNED_INT, 0);
-    lastMvp = mvp;
-    if (mode === 'meas') { drawTapes(mvp, NR); placeTags(); }
-  }
-  function drawShadow(mvp) {
-    if (!gprog) return;
-    gl.useProgram(gprog);
-    gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2);
-    attrib(gprog, 'aQ', gbuf, 2, gl.FLOAT, false, 0);
-    gl.uniformMatrix4fv(GU.uMVP, false, mvp);
-    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.depthMask(false);
-    const z = model.center[2] - model.height / 2 - 2, y = model.center[1];
-    for (const [rx, ry, a] of [[300, 230, 0.42], [170, 120, 0.5]]) { // szeroki miękki + ciemniejszy rdzeń
-      gl.uniform3f(GU.uO, model.center[0], y, z); gl.uniform2f(GU.uR, rx, ry); gl.uniform1f(GU.uA, a);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
-    gl.depthMask(true); gl.disable(gl.BLEND);
+    if (off !== 1) resize();
+    const m = matrices(), tris = () => gl.drawElements(gl.TRIANGLES, model.nT * 3, gl.UNSIGNED_INT, 0);
+    gl.disable(gl.BLEND); gl.depthMask(true);
+    // cień
+    gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, shFb); gl.viewport(0, 0, SHN, SHN); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(sprog); gl.uniformMatrix4fv(SU.uLight, false, m.light); gl.uniform3fv(SU.uLo, model.lo); gl.uniform1f(SU.uSc, model.sc);
+    gl.bindVertexArray(model.vao); tris();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shTex);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // odbicie → podłoga → ciało
+    gl.useProgram(prog); lit(U, m); gl.uniform3fv(U.uLo, model.lo); gl.uniform1f(U.uSc, model.sc); gl.uniform4fv(U.uCol, cols);
+    gl.uniform1f(U.uSel, sel); gl.uniform1f(U.uSelA, sel > 0 ? pulse : 0);
+    gl.uniformMatrix4fv(U.uMVP, false, mul(m.mvp, FLIP)); gl.uniform1f(U.uRefl, 1); tris();
+    gl.useProgram(gprog); lit(GU, m); gl.depthMask(false); gl.bindVertexArray(gvao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true);
+    gl.useProgram(prog); gl.uniformMatrix4fv(U.uMVP, false, m.mvp); gl.uniform1f(U.uRefl, 0); gl.bindVertexArray(model.vao); tris();
+    lastMvp = m.mvp;
+    if (mode === 'meas') { drawTapes(m); placeTags(); }
+    gl.bindVertexArray(null);
   }
   // ---------- Miarka (2.7.0): taśmy na ciele + wartości przy nich ----------
-  const TAPE_ON = [0.71, 0.95, 0.24], TAPE_OFF = [0.34, 0.35, 0.37];
-  function drawTapes(mvp, NR) {
-    if (!model.bT || tapeProg <= 0) return;
-    gl.useProgram(tprog);
-    for (const n of ['aG']) { const l = gl.getAttribLocation(prog, n); if (l >= 0) gl.disableVertexAttribArray(l); }
-    const F = 4, st = 7 * F;
-    gl.bindBuffer(gl.ARRAY_BUFFER, model.bT);
-    const ap = gl.getAttribLocation(tprog, 'aP'), an = gl.getAttribLocation(tprog, 'aN'), at = gl.getAttribLocation(tprog, 'aT');
-    gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, st, 0);
-    gl.enableVertexAttribArray(an); gl.vertexAttribPointer(an, 3, gl.FLOAT, false, st, 3 * F);
-    gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 1, gl.FLOAT, false, st, 6 * F);
-    gl.uniformMatrix4fv(TU.uMVP, false, mvp);
-    gl.uniformMatrix3fv(TU.uNR, false, NR);
-    gl.uniform1f(TU.uProg, tapeProg);
+  const TAPE_ON = [0.42, 0.80, 0.05], TAPE_OFF = [0.13, 0.135, 0.145];
+  function drawTapes(m) {
+    if (tapeProg <= 0) return;
+    gl.useProgram(tprog); lit(TU, m); gl.uniform1f(TU.uProg, tapeProg); gl.bindVertexArray(model.tvao);
     const on = new Set(tagList.filter((t) => t.v != null).map((t) => t.key));
-    for (const [k, tp] of Object.entries(model.tapes.list)) {
-      gl.uniform3fv(TU.uC, on.has(k) ? TAPE_ON : TAPE_OFF);
-      gl.drawArrays(gl.TRIANGLE_STRIP, tp.start, tp.n);
-    }
-    gl.disableVertexAttribArray(at);
+    for (const [k, tp] of Object.entries(model.tapes.list)) { gl.uniform3fv(TU.uC, on.has(k) ? TAPE_ON : TAPE_OFF); gl.drawArrays(gl.TRIANGLE_STRIP, tp.start, tp.n); }
   }
   function project(p) {
     const m = lastMvp, x = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
@@ -430,7 +393,7 @@ void main() {
       const side = !t.lr ? 'c' : t.key.endsWith('L') ? 'r' : 'l', [x, y] = project(side === 'c' ? tp.front : tp.side);
       const w = t.el.offsetWidth, h = t.el.offsetHeight;
       const left = side === 'c' ? x - w / 2 : side === 'r' ? x + 8 : x - 8 - w;
-      cols[side].push({ t, left: Math.max(2, Math.min(W - w - 2, left)), top: y - h / 2, h });
+      cols[side].push({ t, left: Math.max(2, Math.min(W - w - 2, left)), top: y - h / 2 + (t.key.startsWith('thigh') ? 12 : 0), h }); // udo niżej — palce dłoni są tuż nad taśmą
     }
     for (const c of Object.values(cols)) {
       c.sort((a, b) => a.top - b.top);
@@ -483,15 +446,8 @@ void main() {
   }
   function setColors(rs) {
     lastRs = rs || {};
-    const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
-    cols.set(TH.base, 0);
-    GROUPS.forEach((g, i) => {
-      const st = (lastRs[g] || { st: 'green' }).st;
-      const hex = (st === 'green' && TH.ready) || ST[st].color, rgb = [1, 3, 5].map((j) => parseInt(hex.slice(j, j + 2), 16) / 255);
-      cols.set(mix(TH.base, rgb, TH.tint[st] || 0), (i + 1) * 3);
-    });
-    cols.set(TH.bone, BONE * 3);
-    cols.set(TH.base, SKIN * 3);
+    cols.fill(0);
+    GROUPS.forEach((g, i) => cols.set(TINT[(lastRs[g] || { st: 'green' }).st] || TINT.green, (i + 1) * 4));
   }
 
   // v2.2.0 (Greg): kolory regeneracji przechodzą płynnie od stanu sprzed doby do dziś (1,2 s);
@@ -504,18 +460,70 @@ void main() {
     const a = Float32Array.from(cols);
     setColors(rs);
     const hot = GROUPS.map((g) => RANK[(rs[g] || { st: 'green' }).st] > RANK[(from[g] || { st: 'green' }).st]);
-    if (GROUPS.every((g, i) => !hot[i] && a.slice((i + 1) * 3, (i + 2) * 3).every((v, k) => Math.abs(v - to[(i + 1) * 3 + k]) < 1e-3))) return;
+    if (GROUPS.every((g, i) => !hot[i] && a.slice((i + 1) * 4, (i + 2) * 4).every((v, k) => Math.abs(v - to[(i + 1) * 4 + k]) < 1e-3))) return;
+    for (let i = 4; i < cols.length; i += 4) { // do i z „gotowe”: zmienia się tylko siła koloru, bez przejścia przez czerń
+      if (!a[i + 3]) a.set(to.subarray(i, i + 3), i); else if (!to[i + 3]) to.set(a.subarray(i, i + 3), i);
+    }
     const t0 = performance.now() + 350, D = 1200;
     if (colT) cancelAnimationFrame(colT);
     const step = (now) => {
       const k = Math.min(1, Math.max(0, (now - t0) / D)), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
       for (let i = 0; i < cols.length; i++) cols[i] = a[i] + (to[i] - a[i]) * e;
       const glow = Math.sin(Math.PI * Math.min(1, Math.max(0, (now - t0 - D * .7) / 700))) * .22; // jedno pulsowanie po przejściu
-      if (glow > 0) GROUPS.forEach((g, i) => { if (hot[i]) for (let c = 0; c < 3; c++) { const j = (i + 1) * 3 + c; cols[j] += (1 - cols[j]) * glow; } });
+      if (glow > 0) GROUPS.forEach((g, i) => { if (hot[i]) for (let c = 0; c < 3; c++) cols[(i + 1) * 4 + c] *= 1 + glow * 4; });
       draw();
       if (now < t0 + D + 700 && canvas.isConnected) colT = requestAnimationFrame(step); else { colT = null; cols.set(to); draw(); }
     };
     colT = requestAnimationFrame(step);
+  }
+
+  // ---------- 2.8.0: nieruchomy obrazek pracujących mięśni (ćwiczenie, trening) ----------
+  // Rysuje na tym samym płótnie poza ekranem i oddaje kopie: czysta sylwetka + sylwetka z kolorem partii (przenikanie w CSS).
+  const BACK = new Set(['Triceps', 'Najszersze', 'Kaptury i środek pleców', 'Dolne plecy', 'Pośladki', 'Tył uda', 'Łydki']);
+  function still(parts, ex, W, H) {
+    if (!state || !model || !W || !H || !canvas) return null;
+    const idx = parts.map((p) => [GROUPS.indexOf(p.g) + 1, p.f]).filter((x) => x[0] > 0), strong = idx.filter((x) => x[1] >= 0.25), use = strong.length ? strong : idx;
+    if (!idx.length) return null;
+    const keep = { yaw, pitch, zoom, panX, panY, mode, sel, cols: Float32Array.from(cols), w: canvas.width, h: canvas.height };
+    const zs = use.map((x) => model.z[x[0]]), lo = Math.min(...zs.map((z) => z[0])), hi = Math.max(...zs.map((z) => z[1]));
+    const sides = [false, true].filter((b) => idx.some((x) => BACK.has(GROUPS[x[0] - 1]) === b)), one = sides.length === 1;
+    const w = one ? W : W / 2, dpr = Math.min(window.devicePixelRatio || 1, 3), bot = FLOOR - 40, top = CUT + 20;
+    const span = Math.min(top - bot, Math.max(one ? 760 : 680 * H / w, hi - lo + 170)), mid = Math.min(top - span / 2, Math.max(bot + span / 2, (lo + hi) / 2));
+    const col = (f) => [0.24, 0.42, 0.02, ex ? (f >= 0.99 ? 0.95 : 0.14 + 0.3 * f) : 0.03 + 0.92 * f * f * f]; // limonka: im mocniej pracowała partia, tym pełniejsza
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(H * dpr); mode = 'regen'; sel = -1; pitch = 0;
+    const snap = () => { draw(1); const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; c.getContext('2d').drawImage(canvas, 0, 0); return c; };
+    const at = (z) => { const m = matrices().mvp; return (m[9] * z + m[13]) / (m[11] * z + m[15]); };
+    const shots = sides.map((back) => {
+      yaw = (back ? Math.PI : 0) + (one ? (back ? -0.38 : 0.38) : (back ? -0.16 : 0.16)); panX = panY = 0; zoom = 1;
+      zoom = 2 / (at(mid + span / 2) - at(mid - span / 2)); panY = -at(mid);
+      cols.fill(0); const base = snap();
+      for (const [g, f] of idx) cols.set(col(f), g * 4);
+      return { base, on: snap() };
+    });
+    ({ yaw, pitch, zoom, panX, panY, mode, sel } = keep); cols.set(keep.cols); canvas.width = keep.w; canvas.height = keep.h;
+    if (canvas.isConnected) draw();
+    return { shots, cut: mid + span / 2 < CUT - 30 };
+  }
+
+  // 3.0.0: miniatura (Historia, pas partii): cała sylwetka albo kadr na partię; obrazek, bo na liście jest ich dużo.
+  function thumb(parts, W, H, close) {
+    if (!state || !model || !canvas) return '';
+    const idx = parts.map((p) => [GROUPS.indexOf(p.g) + 1, p.f]).filter((x) => x[0] > 0);
+    if (!idx.length) return '';
+    const keep = { yaw, pitch, zoom, panX, panY, mode, sel, cols: Float32Array.from(cols), w: canvas.width, h: canvas.height };
+    const work = (b) => idx.reduce((s, x) => s + (BACK.has(GROUPS[x[0] - 1]) === b ? x[1] : 0), 0), back = work(true) > work(false) * 1.4;
+    const bot = FLOOR - 30, top = CUT + (close ? 0 : 30), zs = idx.map((x) => model.z[x[0]]), lo = close ? Math.min(...zs.map((z) => z[0])) : bot, hi = close ? Math.max(...zs.map((z) => z[1])) : top;
+    const span = close ? Math.min(top - bot, Math.max(560, hi - lo + 120)) : top - bot, mid = Math.min(top - span / 2, Math.max(bot + span / 2, (lo + hi) / 2)), turn = close ? 0.5 : 0.3;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); mode = 'regen'; sel = -1; pitch = 0;
+    const at = (z) => { const m = matrices().mvp; return (m[9] * z + m[13]) / (m[11] * z + m[15]); };
+    yaw = back ? Math.PI - turn : turn; panX = panY = 0; zoom = 1; zoom = 2 / (at(mid + span / 2) - at(mid - span / 2)); panY = -at(mid);
+    cols.fill(0); for (const [g, f] of idx) cols.set([0.24, 0.42, 0.02, 0.3 + 0.65 * f * f], g * 4);
+    draw(1);
+    const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; c.getContext('2d').drawImage(canvas, 0, 0);
+    ({ yaw, pitch, zoom, panX, panY, mode, sel } = keep); cols.set(keep.cols); canvas.width = keep.w; canvas.height = keep.h;
+    if (canvas.isConnected) draw();
+    return c.toDataURL('image/png');
   }
 
   // ---------- Wybór partii (osobny obraz z numerami partii, odczyt piksela) ----------
@@ -527,7 +535,7 @@ void main() {
     if (!fbo || fboW !== w || fboH !== h) {
       if (fbo) { gl.deleteFramebuffer(fbo); gl.deleteRenderbuffer(rbC); gl.deleteRenderbuffer(rbD); }
       fbo = gl.createFramebuffer(); rbC = gl.createRenderbuffer(); rbD = gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, rbC); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA4, w, h);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rbC); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
       gl.bindRenderbuffer(gl.RENDERBUFFER, rbD); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rbC);
@@ -539,14 +547,9 @@ void main() {
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(pprog);
-    attrib(pprog, 'aP', model.bP, 3, gl.UNSIGNED_SHORT, false, 6);
-    attrib(pprog, 'aG', model.bG, 1, gl.UNSIGNED_BYTE, false, 1);
-    gl.uniformMatrix4fv(PU.uMVP, false, matrices().mvp);
-    gl.uniform3fv(PU.uLo, model.lo);
-    gl.uniform1f(PU.uSc, model.sc);
-    gl.uniform1f(PU.uCut, CUT);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.bI);
-    gl.drawElements(gl.TRIANGLES, model.nT * 3, gl.UNSIGNED_INT, 0);
+    gl.disable(gl.BLEND); gl.depthMask(true);
+    gl.uniformMatrix4fv(PU.uMVP, false, matrices().mvp); gl.uniform3fv(PU.uLo, model.lo); gl.uniform1f(PU.uSc, model.sc);
+    gl.bindVertexArray(model.vao); gl.drawElements(gl.TRIANGLES, model.nT * 3, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
     // Okienko wokół palca — trafienie w kość albo szczelinę bierze najbliższą partię (do ok. 14 pt).
     const rect = canvas.getBoundingClientRect(), k = w / rect.width;
     const px = Math.round((clientX - rect.left) * k), py = Math.round(h - (clientY - rect.top) * k);
@@ -558,7 +561,7 @@ void main() {
       gl.readPixels(x0, y0, ww, hh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
       let best = Infinity;
       for (let y = 0; y < hh; y++) for (let x = 0; x < ww; x++) {
-        const v = Math.round(buf[(y * ww + x) * 4] / 17); // numer partii zapisany jako n/15 (działa też przy 4 bitach na kanał)
+        const v = Math.round(buf[(y * ww + x) * 4] / 17); // numer partii zapisany jako n/15 
         if (v < 1 || v > 15) continue;
         const d = (x0 + x - px) ** 2 + (y0 + y - py) ** 2;
         if (d < best) { best = d; g = v; }
@@ -595,7 +598,8 @@ void main() {
     sel = g;
     showTip(g);
     const t0 = performance.now();
-    const blink = (t) => { const k = (t - t0) / 450; pulse = k < 1 ? Math.sin(k * Math.PI) : 0; draw(); if (k < 1) requestAnimationFrame(blink); };
+    pulse = 0;
+    const blink = (t) => { const k = Math.min(1, Math.max(0, (t - t0) / 260)); pulse = 1 - (1 - k) ** 3; draw(); if (k < 1 && sel === g) requestAnimationFrame(blink); }; // partia łagodnie się zapala
     requestAnimationFrame(blink);
   }
 
@@ -725,16 +729,22 @@ void main() {
       zoomAt(Math.exp(-e.deltaY * 0.01), sx, sy);
       hideTip(); kick();
     }, { passive: false });
-    window.addEventListener('resize', () => { hideTip(); draw(); });
   }
+  window.addEventListener('resize', () => { hideTip(); draw(); });
 
   // 6e: pierwsze wejście na Ciało — kontekst grafiki, shadery i model dopiero po pokazaniu ekranu (wcześniej ok. 0,3–0,6 s
   // pustego ekranu przy starcie). Do tej pory ok() zakłada, że WebGL jest; gdy jednak go nie ma — płaska mapa jak przy błędzie.
   let pend = null;
   const api = {
-    ok: () => (state === null ? !!window.WebGLRenderingContext : state),
+    ok() {
+      if (state && gl.isContextLost()) drop();
+      if (state === false && wasLost) state = null; // po utracie kontekstu próbuję przy każdym wejściu, a nie raz
+      return state === null ? !!window.WebGL2RenderingContext : state;
+    },
     el: () => canvas, // v2.3.0: płótno pokazywane pod spodem przy przesuwaniu wstecz
-    redraw: draw,
+    redraw: () => draw(),
+    still, thumb, // 2.8.0: obrazek mięśni
+    ready: () => (init() ? (model ? Promise.resolve(true) : load().then(() => !!model)) : Promise.resolve(false)),
     // Wkłada (zawsze to samo) płótno w miejsce z widoku, wczytuje model przy pierwszym razie i rysuje z kolorami regeneracji.
     mount(slot, rs, from, opt = {}) {
       if (state === null && slot) {
@@ -783,7 +793,7 @@ void main() {
     groups: GROUPS,
     // 2.7.0: przełącznik Regeneracja / Miarka bez przebudowy ekranu (kapsuła przesuwa się płynnie)
     mode(m, tags) { if (pend) { pend[3] = Object.assign({}, pend[3], { mode: m, tags }); return; } if (!state || failed) return; infoEl = slotEl && slotEl.parentNode ? slotEl.parentNode.querySelector('#b3-info') : null; infoDef = infoEl ? infoEl.innerHTML : ''; if (!model) { mode = m; tagList = tags || []; return; } hideTip(); setMode(m === 'meas' ? 'meas' : 'regen', tags); },
-    _debug: { theme: (k) => { TH = THEMES[k] || TH; setColors(lastRs); draw(); }, pick, select, state: () => ({ yaw, pitch, zoom, panX, panY }), cut: (z) => { CUT = z; draw(); }, view: (v) => { if ('yaw' in v) yaw = v.yaw; if ('pitch' in v) pitch = v.pitch; if ('zoom' in v) zoom = v.zoom; if ('panX' in v) panX = v.panX; if ('panY' in v) panY = v.panY; vel = 0; tween = null; draw(); } },
+    _debug: { pick, select, state: () => ({ yaw, pitch, zoom, panX, panY }), view: (v) => { if ('yaw' in v) yaw = v.yaw; if ('pitch' in v) pitch = v.pitch; if ('zoom' in v) zoom = v.zoom; if ('panX' in v) panX = v.panX; if ('panY' in v) panY = v.panY; vel = 0; tween = null; draw(); } },
   };
   return api;
 })();

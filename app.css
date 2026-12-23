@@ -1,5 +1,6 @@
 /* Siłka (dawniej GREG Gym) — wygląd według Apple HIG (ściąga: _system/design-hig.md). Zawsze ciemny motyw — wybór Grega.
-   v2.0: znak pierścienia (limonka → zieleń), zaokrąglone cyfry, ruch wg zasad Emila Kowalskiego (skille D-022). */
+   v2.0: znak pierścienia (limonka → zieleń), zaokrąglone cyfry, ruch wg zasad Emila Kowalskiego (skille D-022).
+   Znacznik wgrania: 3.0.0-18 (sprawdza go sw.js). */
 :root {
   color-scheme: dark;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
@@ -16,11 +17,9 @@
   --orange: #FF9F0A;
   --red: #FF453A;
   --yellow: #FFD60A;
-  --radius: 14px;
-  --font-round: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --brand-1: #D4FF3B;
-  --brand-2: #30D158;
-  --brand: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  --radius: 20px; /* 2.8.0: karty jak w natywnej (było 14) */
+  --font-round: var(--font); /* 3.0.0: tytuły i liczby = SF Pro; duże dostają szeroką odmianę (blok „Krój” na końcu) */
+  --brand: var(--accent); /* 2.8.0: płaska limonka zamiast gradientu */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -68,7 +67,7 @@ h1, h2, h3, p { margin: 0; }
 }
 .nav.glass { background: rgba(18, 18, 20, .74); -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px); }
 .nav.scrolled { border-bottom-color: var(--separator); }
-.nav.bare .nav-inner { height: 8px; overflow: hidden; } /* v2.0.13: Ciało bez tytułu */
+.nav.bare .nav-inner { height: 22px; overflow: hidden; } /* 3.0.0 (Greg): niżej — rozmycie iOS pod zegarem ucinało górę logo i tytułu */ /* v2.0.13: Ciało bez tytułu */
 .nav.bare { background: #000; -webkit-backdrop-filter: none; backdrop-filter: none; } /* v2.0.17: przewijana treść znika pod paskiem stanu, bez rozmytego „ducha” tytułu */
 .lt-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; } /* v2.0.22: pole „Zakończ” (44 px) nachodziło na wiersz z czasem */
 .lt-row .large-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -82,7 +81,7 @@ h1, h2, h3, p { margin: 0; }
 .bh-days { display: flex; gap: 3px; position: relative; top: 3px; } /* Greg: dni nieco niżej — optycznie na środku logo */
 .bh-days span { display: block; }
 .bh-days i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--fill); font-style: normal; font-size: 9.5px; font-weight: 600; letter-spacing: -.2px; color: var(--label-2); }
-.bh-days .on i { background: linear-gradient(135deg, #D4FF3B, #30D158); color: #0B0B0B; }
+.bh-days .on i { background: var(--green); color: #0B0B0B; }
 .bh-days .today i { box-shadow: inset 0 0 0 2px var(--accent); }
 .bh-days .today i { color: var(--label); }
 .bh-days .today.on i { color: #0B0B0B; }
@@ -102,7 +101,8 @@ h1, h2, h3, p { margin: 0; }
 .main { max-width: 640px; margin: 0 auto; padding: 0 16px calc(var(--tabbar-h) + var(--safe-bottom) + 32px); }
 .large-title { font-size: 26px; font-weight: 700; letter-spacing: .01em; margin: 6px 4px 12px; line-height: 1.15; } /* v2.0.15 (Greg: „nagłówek za duży”): 34 → 26, jak „Siłka” na Ciele */
 .subtitle { color: var(--label-2); font-size: 15px; margin: -8px 4px 14px; }
-.section-h { font-size: 13px; color: var(--label-2); text-transform: uppercase; letter-spacing: .02em; margin: 22px 16px 7px; }
+.section-h { font-size: 16px; font-weight: 600; color: var(--label-2); margin: 24px 16px 8px; } /* 2.8.0: zwykłe litery, jak w natywnej */
+.section-h::first-letter { text-transform: uppercase; }
 .section-f { font-size: 13px; color: var(--label-2); margin: 7px 16px 0; }
 .card { background: var(--bg-elevated); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
 .empty { text-align: center; padding: 36px 20px; color: var(--label-2); }
@@ -161,7 +161,7 @@ h1, h2, h3, p { margin: 0; }
 .icon-btn:active { background: var(--fill); }
 .ex-note { width: 100%; border: 0; background: var(--fill); border-radius: 8px; padding: 8px 10px; font-size: 16px; margin: 2px 0 6px; outline: none; }
 .sets { margin: 2px -4px 0; }
-.srow { display: grid; grid-template-columns: 40px 1fr 74px 66px 44px; gap: 6px; align-items: center; padding: 5px 4px; border-radius: 10px; transition: background-color 220ms var(--ease-out); }
+.srow { display: grid; grid-template-columns: 40px 1fr 70px 62px 48px; gap: 6px; align-items: center; padding: 4px; border-radius: 10px; transition: background-color 220ms var(--ease-out); }
 .srow.head { font-size: 12px; color: var(--label-2); text-transform: uppercase; letter-spacing: .02em; padding-top: 0; padding-bottom: 0; text-align: center; }
 .srow.head span:nth-child(2) { text-align: left; }
 .srow.done { background: rgba(48, 209, 88, .14); }
@@ -174,7 +174,7 @@ h1, h2, h3, p { margin: 0; }
 .sin::placeholder { color: var(--label-3); font-weight: 400; }
 .srow.done .sin { background: rgba(48, 209, 88, .18); }
 .check { position: relative; height: 34px; border-radius: 8px; background: var(--fill); color: var(--label-2); font-weight: 700; font-size: 17px; }
-.srow.done .check { background: var(--brand); color: #000; }
+.srow.done .check { background: var(--green); color: #000; }
 .add-set { width: 100%; min-height: 40px; color: var(--accent); font-weight: 600; font-size: 15px; margin-top: 4px; }
 
 /* Szczegóły */
@@ -221,7 +221,7 @@ h1, h2, h3, p { margin: 0; }
   transform-origin: 50% 100%; transition: transform .5s var(--spring);
 }
 .tabbar button { flex: 1; max-width: 160px; height: var(--tb-h); position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #8E8E93; font-size: 10px; font-weight: 500; }
-.tabbar button svg { width: 26px; height: 26px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar button svg { width: 28px; height: 28px; fill: currentColor; } /* 3.0.0: pełne ikony jak w natywnej */
 .tabbar button.on { color: var(--accent); }
 .tabbar .dot { position: absolute; }
 
@@ -357,7 +357,7 @@ a.sc-get { color: inherit; text-decoration: none; -webkit-touch-callout: none; }
 .list.days { background: none; border-radius: 0; overflow: visible; display: flex; flex-direction: column; gap: 8px; }
 .list.days .list-row { background: var(--bg-elevated); border-radius: var(--radius); }
 .list.days .list-row + .list-row::before { content: none; }
-.cal-stick { position: sticky; top: calc(var(--safe-top) + 8px); z-index: 4; box-shadow: 0 -8px 0 0 #000, 0 12px 0 0 #000; /* v2.0.20: pod kalendarzem pełny czarny pas — lista nie prześwituje */ }
+.cal-stick { position: sticky; top: calc(var(--safe-top) + 28px); /* 22 px paska pod zegarem + odstęp */ z-index: 4; box-shadow: 0 -8px 0 0 #000, 0 12px 0 0 #000; /* v2.0.20: pod kalendarzem pełny czarny pas — lista nie prześwituje */ }
 .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .cal-title { text-align: center; }
 .cal-title .m { font-size: 17px; font-weight: 600; text-transform: capitalize; }
@@ -392,7 +392,7 @@ a.sc-get { color: inherit; text-decoration: none; -webkit-touch-callout: none; }
 .rest-chip.off { color: var(--label-2); }
 .ex-hint { display: flex; gap: 6px; font-size: 14px; line-height: 1.35; color: var(--label-2); margin: 0 0 6px; }
 /* v1.8 bieg: szersza kolumna czasu (1:05:00), tempo pod serią */
-.sets.run .srow { grid-template-columns: 40px 1fr 62px 80px 44px; }
+.sets.run .srow { grid-template-columns: 34px 1fr 62px 80px 48px; }
 .sets.run .sin { padding: 0 1px; } /* 2.4.0: „21,097” mieści się w polu km */
 .sets.run .prev { white-space: normal; font-size: 13px; line-height: 1.2; } /* dystans nad czasem — mieści się w wąskiej kolumnie */
 .pace-line { margin: -1px 4px 3px 50px; font-size: 13px; color: var(--label-2); font-variant-numeric: tabular-nums; }
@@ -403,7 +403,7 @@ a.sc-get { color: inherit; text-decoration: none; -webkit-touch-callout: none; }
 .sets-ro .sn { font-style: italic; }
 .tile.wide { grid-column: 1 / -1; }
 .vrow .vbar { height: 4px; border-radius: 2px; background: var(--fill); margin-top: 6px; overflow: hidden; }
-.vrow .vbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--brand-2), var(--brand-1)); border-radius: 2px; } /* v2.1: gradient marki */
+.vrow .vbar i { display: block; height: 100%; background: var(--brand); border-radius: 2px; } /* v2.1: gradient marki */
 
 /* Timer przerwy: pasek nad paskiem kart (od v1.6 bez pływającego mikrofonu); toast wędruje wyżej */
 .rest { position: absolute; pointer-events: auto; left: 16px; right: 16px; bottom: calc(var(--tb-b) + var(--tb-h) + 10px); z-index: 34; height: 62px; display: flex; align-items: center; gap: 6px; padding: 0 9px 0 7px; border-radius: 16px; background: rgba(44, 44, 46, .97); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 6px 20px rgba(0, 0, 0, .5); overflow: hidden; color: var(--label); }
@@ -413,7 +413,7 @@ a.sc-get { color: inherit; text-decoration: none; -webkit-touch-callout: none; }
 .rest-ring .rr-t { stroke: rgba(255, 255, 255, .1); }
 .rest-ring .rr-f { stroke: url(#rr-g); stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
 .rest-ring .rest-time { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -.01em; }
-.rest-ring.last .rest-time { color: var(--brand-1); }
+.rest-ring.last .rest-time { color: var(--accent); }
 .rest-ring.beat { animation: beat .5s var(--ease-out); }
 @keyframes beat { 30% { transform: scale(1.1); } }
 .rest-main { flex: 1; min-width: 0; }
@@ -440,8 +440,8 @@ body.has-rest .toast { bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 90px)
 
 /* ---------- v1.12: RIR, plany, ustawienia maszyny, talerze ---------- */
 /* Kolumna RIR (ciężar i masa ciała): węższe kolumny, żeby „Poprzednio” zostało czytelne na 375 pt. */
-.sets.rir .srow { grid-template-columns: 34px 1fr 62px 50px 40px 40px; gap: 5px; }
-.sets.rir .srow.head { font-size: 11px; letter-spacing: 0; } /* „POPRZEDNIO” mieści się w węższej kolumnie */
+.sets.rir .srow { grid-template-columns: 34px 1fr 60px 48px 38px 46px; gap: 4px; }
+.sets.rir .srow.head { font-size: 11px; letter-spacing: -.02em; } /* „POPRZEDNIO” mieści się w węższej kolumnie */
 .goal-chip { flex: 0 0 auto; font-size: 13px; font-weight: 600; color: var(--label-2); background: var(--fill); border-radius: 15px; height: 30px; padding: 0 10px; display: inline-flex; align-items: center; font-variant-numeric: tabular-nums; }
 button.ex-hint { width: 100%; text-align: left; }
 button.ex-hint:active { opacity: .6; }
@@ -473,7 +473,6 @@ input, textarea { caret-color: var(--accent); }
 .tile .v { font-variant-numeric: tabular-nums; }
 .large-title { letter-spacing: 0; }
 .tile .v { font-weight: 800; }
-.tabbar button.on svg { stroke-width: 2.3; }
 .list.cv { content-visibility: auto; contain-intrinsic-size: auto 520px; } /* 14: długa Historia rysuje się lżej */
 /* Znak Siłki: pierścień celu */
 .brand-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
@@ -534,7 +533,7 @@ input, textarea { caret-color: var(--accent); }
 .week-ring { position: relative; width: 64px; height: 64px; flex: none; }
 .week-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .week-ring .c { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 700 20px var(--font-round); }
-.week-card.done .week-ring .c { color: var(--brand-1); }
+.week-card.done .week-ring .c { color: var(--accent); }
 .wk-k { font-size: 13px; color: var(--label-2); }
 .week-card.done .wk-k { color: var(--accent); font-weight: 600; }
 .wk-v { font-size: 17px; margin: 1px 0 8px; } .wk-v b { font: 700 22px var(--font-round); } .wk-v span { color: var(--label-2); }
@@ -542,7 +541,7 @@ input, textarea { caret-color: var(--accent); }
 .week-card .grow { flex: 1 1 auto; min-width: 0; } /* v2.0.8: krótszy napis „2 z 3 dni” zwężał rząd dni */
 .wk-days .wd { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--label-3); }
 .wk-days .wd i { width: 9px; height: 9px; border-radius: 50%; background: var(--fill-2); }
-.wk-days .wd.on i { background: var(--brand); }
+.wk-days .wd.on i { background: var(--green); }
 .wk-days .wd.today { color: var(--label); font-weight: 600; }
 .wk-days .wd.today:not(.on) i { box-shadow: inset 0 0 0 1.5px var(--label-2); background: none; }
 #main.enter .wk-days .wd.on i { animation: pop .45s var(--ease-spring) both; animation-delay: calc(var(--k, 0) * 40ms + 500ms); }
@@ -577,8 +576,8 @@ input, textarea { caret-color: var(--accent); }
 .chart .sc { transition: opacity .2s var(--ease-out); }
 .chart .sc.off { opacity: 0; }
 .chart .sc-l { stroke: rgba(235, 235, 245, .4); stroke-width: 1; stroke-dasharray: 2 3; }
-.chart .sc-h { fill: var(--brand-1); opacity: .22; }
-.chart .sc-d { fill: #fff; stroke: var(--brand-1); stroke-width: 2.4; }
+.chart .sc-h { fill: var(--accent); opacity: .22; }
+.chart .sc-d { fill: #fff; stroke: var(--accent); stroke-width: 2.4; }
 .chart .bar { transition: opacity .15s var(--ease-out); }
 .chart .bar.dim { opacity: .32; }
 .sc-tip { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; white-space: nowrap; padding: 3px 9px; border-radius: 9px; background: var(--fill-2); font-size: 13px; line-height: 18px; color: var(--label); opacity: 0; transform: translateY(3px); transition: opacity .15s var(--ease-out), transform .15s var(--ease-out); }
@@ -616,7 +615,7 @@ input, textarea { caret-color: var(--accent); }
 #main.enter .cal-day .rg, .cal-grid.from-r .rg, .cal-grid.from-l .rg { animation: cal-ring .6s var(--ease-out) both; animation-delay: calc(var(--k, 0) * 16ms + 140ms); }
 @keyframes cal-ring { from { stroke-dashoffset: 1; } }
 .legend i.lr-w, .legend i.lr-f { border-radius: 50%; -webkit-mask: radial-gradient(circle, transparent 2.6px, #000 3.1px); mask: radial-gradient(circle, transparent 2.6px, #000 3.1px); }
-.legend i.lr-w { background: var(--brand); }
+.legend i.lr-w { background: var(--green); }
 .legend i.lr-f { background: var(--yellow); }
 /* 4–5. Talerze 3D wsuwają się na tuleję po kolei (z odbiciem), przy zmianie gryfu zmieniane zjeżdżają; hantle wskakują */
 .plate-fan .pl { transform-box: view-box; }
@@ -628,10 +627,11 @@ input, textarea { caret-color: var(--accent); }
 .db-fan .db { transform-box: fill-box; transform-origin: 50% 100%; }
 .overlay.fresh .db-fan .db { animation: db-in .5s var(--ease-spring) both; animation-delay: calc(var(--d, 0ms) + 200ms); }
 @keyframes db-in { from { transform: translateY(-16px) scale(.92); opacity: 0; } }
-/* 6. Logo na starcie: pierścień zamyka się (ok. 0,8 s), gryf wskakuje, potem całość znika — tylko przy uruchomieniu */
+/* 6. Logo na starcie: talerz się rysuje i domyka obrotem, gryf wskakuje, potem całość znika — tylko przy uruchomieniu */
 #splash { display: none; } /* klasa „launch” na <html> — nie „splash”: .splash na <html> ukryłoby całą stronę */
 html.launch #splash { display: flex; position: fixed; inset: 0; z-index: 200; background: #000; flex-direction: column; align-items: center; justify-content: center; gap: 16px; animation: sp-auto 0s 3s forwards; }
-#splash svg { width: 116px; height: 116px; }
+#splash svg { width: 116px; height: 116px; animation: sp-turn .95s cubic-bezier(.2, .8, .2, 1) .1s both; }
+@keyframes sp-turn { from { transform: rotate(-120deg) scale(.86); } }
 #splash .sp-arc { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .8s var(--ease-io) .1s forwards; }
 #splash .sp-bar { transform-box: fill-box; transform-origin: center; animation: pop .45s var(--ease-spring) .6s both; }
 #splash .sp-name { font: 800 28px var(--font-round); color: var(--label); letter-spacing: .01em; animation: rise .45s var(--ease-out) .55s both; }
@@ -708,8 +708,8 @@ html.launch #splash.out { animation: sp-out .32s var(--ease-out) forwards; point
 .eh-d { font-size: 13px; color: var(--label-2, #8E8E93); margin-top: 2px; }
 .eh-d b { color: var(--accent); font-weight: 600; }
 .spark { display: block; width: 100%; height: 28px; margin-top: 6px; overflow: visible; }
-.spark .sp-l { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.spark .sp-a { fill: var(--accent); opacity: .12; }
+.spark .sp-l { fill: none; stroke: #C7CCD4; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.spark .sp-a { fill: #C7CCD4; opacity: .12; }
 .spark circle { fill: var(--accent); }
 .hero-sp { height: 44px; margin-top: 10px; }
 /* rysowanie odsłanianiem od lewej (pathLength + non-scaling-stroke daje w Chrome przerywaną linię) */
@@ -718,9 +718,8 @@ html.launch #splash.out { animation: sp-out .32s var(--ease-out) forwards; point
 #main.enter .eh-v { animation: rise .45s var(--ease-out) .05s both; }
 /* 6. Mini-wykresy w kafelkach tygodnia — spokojniejsze niż hero */
 .tile .spark { height: 22px; margin: 6px 0 2px; }
-.tile .spark .sp-l { stroke: rgba(181, 242, 61, .8); stroke-width: 1.5; }
+.tile .spark .sp-l { stroke: rgba(199, 204, 212, .8); stroke-width: 1.5; }
 /* 7. Rekordy tygodnia złotem */
-.wpr { background: linear-gradient(90deg, rgba(255, 214, 10, .10), rgba(255, 214, 10, 0) 70%); }
 .wpr-up { color: #FFD60A; font-weight: 600; }
 #main.enter .wpr .wpr-ic { animation: pop .5s var(--ease-spring) both; animation-delay: calc(var(--k, 0) * 70ms + 300ms); }
 /* 8. Pole dyktowania z falą */
@@ -952,7 +951,7 @@ html.behind #main { box-shadow: 0 100vh 0 #232326; } /* krótka strona — karta
 .b3-stat .v small { font-family: var(--font); font-size: 12px; font-weight: 500; color: var(--label-2); }
 .b3-stat .s { font-size: 11.5px; color: var(--label-2); white-space: nowrap; }
 .b3-wrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; }
-.spark { width: 64px; height: 24px; flex: none; }
+.b3-wrow .spark { width: 64px; height: 24px; flex: none; }
 .mb { position: relative; display: block; width: 100%; height: 4px; margin-top: 5px; border-radius: 2px; background: rgba(118, 118, 128, .3); overflow: hidden; }
 .mb i, .mb em { position: absolute; top: 0; bottom: 0; left: 0; width: calc(var(--f) * 100%); border-radius: 2px; transform-origin: left center; }
 .mb i { background: var(--c); }
@@ -986,23 +985,28 @@ html.behind #main { box-shadow: 0 100vh 0 #232326; } /* krótka strona — karta
 .p-nav .cal-arrow[disabled] { opacity: .3; }
 .p-lab { margin-top: -6px; }
 .p-lab::first-letter { text-transform: uppercase; }
-.ms-row { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; scroll-padding: 0 16px; }
-.ms-row::-webkit-scrollbar { display: none; }
-.ms-card { flex: none; width: 58%; min-height: 108px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: var(--radius); background: linear-gradient(160deg, rgba(181, 242, 61, .13), rgba(28, 28, 30, 1) 62%), var(--bg-elevated); }
-.ms-card.gold { background: linear-gradient(160deg, rgba(255, 201, 74, .2), rgba(28, 28, 30, 1) 62%), var(--bg-elevated); }
-.ms-ic svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.ms-card.gold .ms-ic svg { stroke: #FFC94A; }
-.ms-card b { font-family: var(--font-round); font-size: 26px; font-weight: 700; line-height: 1.15; margin-top: 4px; }
-.ms-card span:last-child { font-size: 12.5px; color: var(--label-2); line-height: 1.3; }
-.ms-dots { display: flex; justify-content: center; gap: 6px; margin: 8px 0 2px; }
-.ms-dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(235, 235, 245, .25); transition: width 300ms var(--ease-spring), background-color 200ms; }
-.ms-dots i.on { width: 16px; background: var(--label); }
+/* Kamienie milowe (3.0.0): jeden wiersz dla wszystkich grup, pasek w stopniach */
+.ms-box { display: flex; flex-direction: column; gap: 18px; width: 100%; text-align: left; }
+.msr-t { display: flex; align-items: center; gap: 10px; }
+.msr-n { flex: 1; min-width: 0; }
+.msr-t b { flex: none; }
+.msr-seg { display: flex; gap: 3px; margin: 9px 0 7px; }
+.msr-seg i { flex: 1; height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) calc(var(--p) * 100%), var(--fill-2) 0); }
+.msr-s { font-size: 13px; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.ms-foot { display: flex; align-items: center; gap: 8px; margin: 0 -16px -4px; padding: 12px 16px 0; border-top: .5px solid var(--separator); font-size: 15px; }
+.ms-foot span { flex: 1; color: var(--label-2); }
+.msp-d { margin-top: 4px; font-size: 13px; color: var(--label-2); }
+.cal-bd { position: absolute; left: 50%; top: 50%; transform: translate(calc(-50% - 13px), calc(-50% - 13px)); line-height: 0; pointer-events: none; }
+.cal-stick .cal-bd { transform: translate(calc(-50% - 11.5px), calc(-50% - 11.5px)); }
+.cal-bd svg, .cal-bday svg { width: 14px; height: 14px; fill: none; stroke: var(--label); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.cal-bd svg { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1.5px #000); }
+.cal-bday { display: flex; align-items: center; gap: 12px; } .cal-bday span { flex: 1; } .cal-bday svg { width: 22px; height: 22px; stroke-width: 1.3; }
 .pcard { display: block; width: 100%; text-align: left; color: inherit; font: inherit; border: 0; padding: 12px 14px 12px 16px; }
 .pcard:active { opacity: .7; }
 .pc-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.pc-t { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--accent); }
-.pcard.gold .pc-t { color: #FFC94A; }
-.pcard.best { box-shadow: inset 0 0 0 1px rgba(255, 201, 74, .5), 0 0 22px -8px rgba(255, 201, 74, .45); } /* 2.7.0: rekordowy okres — spokojna złota obwódka */
+.pc-t { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--label); }
+.pc-t svg { color: var(--accent); }
+.pcard.gold .pc-t svg { color: #FFC94A; }
 .best-l { color: #FFC94A; font-weight: 600; }
 .section-h.sh-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .stall-l { color: var(--orange); font-weight: 600; white-space: nowrap; } /* 2.7.0: zastój na ekranie ćwiczenia */
@@ -1071,11 +1075,8 @@ html.no-scroll .nav.bare { background: transparent; }
 /* Pasek kart: kapsuła wybranej karty jeździ sprężyną; po przewinięciu w dół pasek maleje */
 .tab-pill { position: absolute; top: 5px; bottom: 5px; left: 0; width: 60px; border-radius: 24px; background: rgba(255, 255, 255, .085); box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .12); pointer-events: none; transition: transform .55s var(--spring), width .55s var(--spring); }
 .tab-pill.still { transition: none; }
-.tabbar button span { transition: opacity .25s var(--ease-out); }
 .tabbar button svg { transition: transform .45s var(--spring); }
 .tabbar.mini { transform: translateY(4px) scale(.86); }
-.tabbar.mini button span { opacity: 0; }
-.tabbar.mini button svg { transform: translateY(6px) scale(1.08); }
 /* Mini-pasek trwającego treningu nad paskiem kart */
 .minibar { position: absolute; left: 16px; right: 16px; max-width: 540px; margin: 0 auto; bottom: calc(var(--tb-b) + var(--tb-h) + 10px); z-index: 31; pointer-events: auto;
   height: 50px; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 16px; border-radius: 25px; color: var(--label); font-size: 15px; text-align: left;
@@ -1110,25 +1111,16 @@ body.has-mini .toast { bottom: calc(var(--tb-b) + var(--tb-h) + 72px); }
 .hr-b .ic-heart { transform-origin: 50% 60%; }
 #main.enter .hr-b .ic-heart, .overlay.fresh .hr-b .ic-heart { animation: hb var(--hb, .8s) ease-out .35s 4; }
 @keyframes hb { 0% { transform: scale(1); } 12% { transform: scale(1.28); } 24% { transform: scale(.96); } 36% { transform: scale(1.16); } 55%, 100% { transform: scale(1); } }
-/* Duży tytuł zwija się przy przewijaniu: Safari 26+ liczy to samo z osi przewijania (bez JS w każdej klatce),
-   starszy iOS — skala i przenikanie z app.js (scrollFx). Ściągnięcie w dół (rozciąganie) zawsze z app.js na h1. */
+/* Duży tytuł zwija się przy przewijaniu: skala i przenikanie z app.js (scrollFx); oś przewijania CSS potrafiła zostawić przygaszony tytuł na górze ekranu. Ściągnięcie w dół (rozciąganie) zawsze z app.js na h1. */
 .large-title { transform-origin: 0 100%; will-change: transform; }
 .large-title .lt-in { display: block; transform-origin: 0 100%; }
 .lt-row .large-title .lt-in { overflow: hidden; text-overflow: ellipsis; }
-@keyframes lt-fold { from { transform: none; opacity: 1; } to { transform: scale(.92); opacity: .15; } }
-@supports (animation-timeline: scroll()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .large-title .lt-in { animation: lt-fold linear both; animation-timeline: scroll(root block); animation-range: 0 40px; }
-  }
-}
 /* Okna od dołu można złapać palcem w trakcie wjazdu (app.js) — bez przestrzału, żeby pod oknem nie mignęła szpara */
 /* Duże liczby zaokrąglonym krojem SF */
 .tile .v, .rest-time, .ms-card .num, .b3-stat .v, .summary-hero .v { font-family: var(--font-round); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
   .tab-pill, .tabbar, .tabbar button svg, .minibar, .btn-primary { transition: none; }
   .tabbar.mini { transform: none; }
-  .tabbar.mini button span { opacity: 1; }
-  .tabbar.mini button svg { transform: none; }
   .minibar.in { animation: rm-fade .2s; }
   .minibar .mb-dot { animation: none; }
   .rd.roll { animation: none; }
@@ -1141,32 +1133,23 @@ body.has-mini .toast { bottom: calc(var(--tb-b) + var(--tb-h) + 72px); }
 .msp { width: 264px; padding: 28px 20px 22px; border-radius: 28px; text-align: center; background: rgba(44, 44, 46, .94); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .14), 0 24px 60px rgba(0, 0, 0, .5); opacity: 0; transform: scale(.86); transition: opacity 260ms var(--ease-out), transform 520ms cubic-bezier(.34, 1.4, .64, 1); }
 .msp.in { opacity: 1; transform: none; }
 .msp.out { opacity: 0; transform: scale(.94); transition-duration: 200ms; }
-.msp-badge { position: relative; width: 112px; height: 112px; margin: 0 auto 14px; }
-.msp-ring { width: 100%; height: 100%; transform: rotate(-90deg); }
-.msp-ring circle { fill: none; stroke-width: 9; }
-.msp-ring .bg { stroke: rgba(181, 242, 61, .16); }
-.msp-ring .fg { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
-.msp.in .msp-ring .fg { animation: msp-ring 900ms 120ms cubic-bezier(.3, .7, .2, 1) forwards; }
-@keyframes msp-ring { to { stroke-dashoffset: 0; } }
-.msp.gold .msp-ring .bg { stroke: rgba(255, 201, 74, .16); }
-.msp.gold .msp-ring .fg { stroke: #FFC94A; }
-.msp-ic { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--accent); }
-.msp.gold .msp-ic { color: #FFC94A; }
-.msp-ic svg { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.msp-k { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--label-2); }
-.msp-v { display: block; margin-top: 4px; font-size: 40px; font-weight: 700; line-height: 1.1; }
+.msp-badge { width: 172px; height: 172px; margin: 0 auto 18px; }
+.msp-badge img { animation: md-in 900ms cubic-bezier(.2, .9, .25, 1) both; }
+@keyframes md-in { from { transform: rotate(-120deg) scale(.7); } }
+.msp-k { font-size: 13px; font-weight: 600; color: var(--label-2); }
+.msp-v { display: block; font-size: 20px; font-weight: 600; line-height: 1.2; }
 .msp-s { margin-top: 2px; font-size: 15px; color: var(--label-2); }
 .msp-n { margin-top: 14px; font-size: 12px; color: var(--label-3); }
-@media (prefers-reduced-motion: reduce) { .msp { transform: none; transition: opacity 200ms linear; } .msp.in .msp-ring .fg { animation: none; stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .msp { transform: none; transition: opacity 200ms linear; } .msp-badge img { animation: none; } }
 /* 2.7.0: animowane ikony kart — każda ikona rusza się po swojemu przy wejściu na kartę (raz, ok. 0,5 s) */
 .tabbar svg * { transform-box: view-box; }
 .tabbar button.bump[data-tab="body"] svg circle { animation: ti-hop .5s var(--ease-spring); }
 .tabbar button.bump[data-tab="workout"] svg path { transform-origin: 12px 12px; animation: ti-lift .55s var(--ease-spring); }
-.tabbar button.bump[data-tab="history"] svg path { transform-origin: 12px 12px; animation: ti-turn .6s var(--ease-out); }
+.tabbar button.bump[data-tab="history"] svg g { transform-origin: 12px 14px; animation: ti-lift .5s var(--ease-spring); }
 .tabbar button.bump[data-tab="exercises"] svg circle { transform-box: fill-box; transform-origin: center; animation: ti-dot .42s var(--ease-spring) both; }
 .tabbar button.bump[data-tab="exercises"] svg circle:nth-of-type(2) { animation-delay: 60ms; }
 .tabbar button.bump[data-tab="exercises"] svg circle:nth-of-type(3) { animation-delay: 120ms; }
-.tabbar button.bump[data-tab="me"] svg circle + circle, .tabbar button.bump[data-tab="me"] svg path { animation: ti-nod .5s var(--ease-spring); }
+.tabbar button.bump[data-tab="me"] svg path { animation: ti-nod .5s var(--ease-spring); }
 @keyframes ti-hop { 35% { transform: translateY(-2.5px); } }
 @keyframes ti-lift { 30% { transform: translateY(-2px) rotate(-12deg); } 65% { transform: rotate(4deg); } }
 @keyframes ti-turn { from { transform: rotate(-360deg); } }
@@ -1188,3 +1171,110 @@ body.has-mini .toast { bottom: calc(var(--tb-b) + var(--tb-h) + 72px); }
 .ph-view img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .ph-view.out { opacity: 0; transition: opacity .2s var(--ease-out); }
 .setup-ph-acts .btn-danger { background: rgba(255, 69, 58, .15); font-weight: 600; }
+
+/* 2.8.0: pracujące mięśnie na sylwetce (ćwiczenie, trening, podsumowanie) */
+.mus-v { position: relative; height: 214px; display: flex; -webkit-mask: linear-gradient(#000 84%, transparent); mask: linear-gradient(#000 84%, transparent); }
+.mus-v.cut { -webkit-mask: linear-gradient(transparent, #000 20%, #000 84%, transparent); mask: linear-gradient(transparent, #000 20%, #000 84%, transparent); }
+.mus-v div { position: relative; flex: 1; min-width: 0; }
+.mus-v canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mus-v .on { animation: mus-on .9s var(--ease-io) .35s both; }
+.mus-v.still .on { animation: none; }
+@keyframes mus-on { from { opacity: 0; } }
+.mus-l { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; font-size: 15px; }
+.mus-l i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.mus-l span { color: var(--label-2); flex: none; }
+@media (prefers-reduced-motion: reduce) { .mus-v .on { animation: none; } }
+/* 2.8.0: talerze na pasie — wyższy rysunek z łańcuchem */
+.plate-fan.on-belt { max-width: 380px; margin-top: -6px; }
+.tile .v.long { font-size: 19px; white-space: nowrap; } /* 2.8.0: „162,5 kg × 12” w jednym wierszu */
+.excard header + .ex-meta { margin-top: 6px; } /* 2.8.0: odstęp pod dwuliniową nazwą ćwiczenia */
+
+/* 2.9.0: siła względem masy ciała i na tle debiutantów (strength.js) */
+.str-card { display: flex; flex-direction: column; gap: 16px; }
+.str-t { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.str-k { font-size: 15px; color: var(--label-2); min-width: 0; }
+.str-v { flex: none; font-size: 24px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.str-s { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-top: 4px; font-size: 13px; color: var(--label-2); }
+.str-r + .str-r { border-top: .5px solid var(--separator); padding-top: 14px; }
+.str-bar { position: relative; height: 6px; margin: 12px 0 10px; border-radius: 3px; background: linear-gradient(90deg, transparent calc(25% - 1px), var(--bg-elevated) 0 calc(25% + 1px), transparent 0 calc(50% - 1px), var(--bg-elevated) 0 calc(50% + 1px), transparent 0 calc(75% - 1px), var(--bg-elevated) 0 calc(75% + 1px), transparent 0), var(--fill); }
+.str-bar i { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--bg-elevated); }
+.str-f { margin: 0; font-size: 12px; color: var(--label-2); }
+.str-n { margin: 0; font-size: 15px; }
+.str-add { width: 100%; min-height: 44px; border: 0; background: none; color: var(--accent); font: inherit; text-align: left; }
+.str-pb { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--fill); }
+.str-pb i { display: block; height: 100%; border-radius: 3px; background: var(--label-2); }
+.str-p.lag .str-pb i { background: var(--orange); }
+
+/* ---------- Krój (3.0.0): tytuły i duże liczby w szerokiej odmianie SF Pro; reszta tekstu bez zmian ---------- */
+.large-title, .brand-name, #splash .sp-name, .tile .v, .big-v .num, .eh-v, .str-v, .pc-v b.num, .pc-v .num, .pc-v b.big, .fact .v, .b3-stat .v, .summary-hero .v, .summary-num,
+.week-ring .c, .wk-v b, .msr-t b, .ms-foot b, .msp-v, .plates-kg, .bh-name, .cal-title .m, .cal-bday b { font-stretch: 112%; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.large-title { font-size: 25px; }
+.tile .v { font-size: 20px; } .big-v .num { font-size: 31px; } .eh-v { font-size: 36px; } .str-v { font-size: 21px; } .plates-kg { font-size: 31px; }
+.pc-v b.num, .pc-v .num { font-size: 27px; } .pc-v b.big { font-size: 22px; } .fact .v { font-size: 18.5px; } .b3-stat .v { font-size: 18.5px; } .bh-name { font-size: 23px; }
+.week-ring .c { font-size: 18px; } .wk-v b { font-size: 20px; } .msr-t b { font-size: 17px; } .ms-foot b, .cal-bday b { font-size: 15px; } .cal-title .m { font-size: 16px; }
+
+/* Kamień = talerz z logo (medal.js) */
+.medal { position: relative; display: inline-flex; flex: none; width: var(--z); height: var(--z); }
+.medal img { width: 100%; height: 100%; filter: drop-shadow(0 calc(var(--z) * .03) calc(var(--z) * .06) rgba(0, 0, 0, .55)); }
+.medal b { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: calc(var(--z) * .2); font-weight: 700; line-height: 1; letter-spacing: -.03em; font-variant-numeric: proportional-nums; color: #16181b; text-shadow: 0 1px 0 rgba(255, 255, 255, .45); }
+.medal b.l2 { font-size: calc(var(--z) * .24); } .medal b.l5 { font-size: calc(var(--z) * .165); }
+.medal small { margin-top: .1em; font-size: .62em; font-weight: 700; letter-spacing: 0; }
+.medal.md0 b { color: #1d0e06; text-shadow: 0 1px 0 rgba(255, 214, 184, .45); } .medal.md2 b { color: #2a1c02; } .medal.md3 b { color: #0b1230; } .medal.md4 b { color: #0b1a33; text-shadow: 0 1px 0 #fff; } .medal.md5 b { color: var(--accent); text-shadow: 0 -1px 0 #000; }
+.ms-top { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .ms-top span:not(.medal), .ms-sum > span { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.ms-top em, .ms-sum em, .ms-case em { font-style: normal; font-size: 13px; line-height: 1.25; color: var(--label); text-align: center; }
+.ms-sum { display: grid; grid-template-columns: repeat(5, 1fr); } .ms-sum > span { gap: 4px; } .ms-sum b { margin-top: 4px; font-size: 20px; font-weight: 600; } .ms-sum em { color: var(--label-2); }
+.msr-set { display: flex; align-items: center; gap: 10px; margin: 0 -16px -2px; padding: 14px 16px 0; border-top: .5px solid var(--separator); } .msr-set span:not(.medal) { flex: 1; } .msr-set b { font-weight: 600; }
+.ms-case { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px 8px; } .ms-case button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-width: 0; } .ms-case em { margin-top: 8px; }
+.ms-case button:active .medal { transform: scale(.94); } .ms-case .medal { transition: transform 200ms var(--ease-out); }
+/* Ukryte osiągnięcia (eggs.js): przed zdobyciem tylko ciemny zarys */
+.ms-eh { display: flex; justify-content: space-between; } .ms-off { display: flex; justify-content: center; }
+.egg.off img { filter: grayscale(1) brightness(.34) contrast(.85); opacity: .8; }
+
+/* ---------- 3.0.0 premium: spokojny wygląd (jak w natywnej) ---------- */
+.btn-tinted { background: var(--fill); color: var(--label); }
+.badge { color: var(--label); background: var(--fill-2); }
+.pc-t svg, .pcard.gold .pc-t svg { color: var(--label-2); }
+.week-card { padding: 16px; gap: 10px; } .week-card .wk-v { margin: 0; white-space: nowrap; } .bh-days.wk-dd { margin-top: 0; }
+.day-card { padding: 16px; } .dc-t { font-size: 20px; font-weight: 600; margin-bottom: 2px; } .day-card .btn { margin: 14px 0 0; }
+.pt-row { display: grid; grid-template-columns: 72px 1fr 40px; align-items: center; gap: 10px; height: 32px; font-size: 15px; } .pt-row b { text-align: right; font-weight: 600; }
+.pt-row i { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) calc(var(--p) * 100%), var(--fill-2) 0); }
+.sin, .check { height: 48px; min-height: 48px; } .check { width: 48px; } .sets.rir .check { width: 46px; }
+.ms-top b, .ms-case b.num { font-size: 15px; font-weight: 600; margin-top: 2px; } .ms-top em, .ms-case b.num + em { color: var(--label-2); } .ms-top span:not(.medal) { gap: 3px; } .ms-case button { gap: 3px; }
+.ms-none { color: var(--label-2); font-size: 15px; }
+.msp-ov { flex-direction: column; gap: 44px; } .msp-ov.on { background: rgba(0, 0, 0, .86); }
+.msp { width: auto; padding: 0 24px; background: none; box-shadow: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; } .msp-badge { width: 220px; height: 220px; margin-bottom: 24px; }
+.msp-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; padding: 0 16px; } .msp-row button { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 44px; font-size: 13px; }
+.sum-h { display: flex; align-items: flex-start; gap: 12px; margin: 6px 4px 16px; } .sum-h h2 { font-size: 24px; line-height: 1.15; font-stretch: 112%; } .sum-h p { margin-top: 4px; font-size: 15px; }
+.sum-sh { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--fill); display: grid; place-items: center; } .sum-sh svg { width: 22px; height: 22px; fill: none; stroke: var(--label); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sum .section-h { margin: 16px 12px 8px; } .sum-pr .t .ic { color: #FFC94A; } .sp-i { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; font-size: 15px; color: var(--label-2); } .sp-i span:first-child { flex: 1; } .sp-i b { color: var(--label); font-size: 17px; font-weight: 600; }
+.sum-f { position: sticky; bottom: 0; margin: 0 -16px; padding: 12px 16px 0; background: linear-gradient(transparent, var(--bg-elevated) 14px); } .sum-f .btn { margin: 0; }
+.row-btn { background: var(--fill-2); color: var(--label); } .cal-arrow, .nav-btn, .add-set, .warm-chip { color: var(--label); }
+.toast button, .eh-d b, .chip, .cal-today, .ex-hint .hint-go, .str-add, .yr-row .v:last-child { color: var(--label); } .eh-d b { color: var(--green); }
+.tabbar, .minibar { background: rgba(30, 30, 33, .97); } .nav.glass { background: rgba(10, 10, 11, .96); } /* Greg: napisy prześwitywały pod paskiem */
+.main::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--tabbar-h) + var(--safe-bottom) + 14px); background: linear-gradient(transparent, #000 62%); pointer-events: none; z-index: 5; }
+.rm-row { grid-template-columns: 96px 1fr auto; } .rm-n { white-space: nowrap; }
+.sum .tile { background: var(--fill); }
+.icon-btn, .rest-chip, .rest-chip svg, .ex-hint.tip .ic { color: var(--label-2); } .rest-chip { color: var(--label); }
+.tabbar button { color: #F2F2F7; } .tabbar button.on { color: var(--accent); }
+.cal-day { position: relative; } .cal-pr { position: absolute; left: 50%; bottom: -4px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #FFD60A; } /* rekord dnia: złota kropka jak w natywnej */
+.sum .kv { margin-top: 12px; }
+
+/* 3.0.0: miniatury sylwetki (Historia) i pas partii (Ćwiczenia) */
+.bt { display: block; flex: none; }
+.bt img { display: block; width: 100%; height: 100%; animation: rm-fade .25s var(--ease-out) both; }
+.bt img.old { animation: none; }
+.bt-w { width: 44px; height: 66px; margin: -2px 0 -2px -4px; }
+.ex-strip { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 4px; padding: 0 16px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.ex-strip::-webkit-scrollbar { display: none; }
+.exg { flex: none; width: 104px; padding: 8px 4px; border-radius: var(--radius); background: var(--bg-elevated); display: flex; flex-direction: column; align-items: center; gap: 6px; transition: opacity .2s var(--ease-out), background-color .2s var(--ease-out), transform .15s var(--ease-out); }
+.exg:active { transform: scale(.96); }
+.exg span:last-child { display: flex; align-items: center; justify-content: center; height: 34px; font-size: 13px; font-weight: 600; line-height: 1.25; text-align: center; color: var(--label-2); }
+.bt-g { width: 96px; height: 92px; }
+.ex-strip.on .exg { opacity: .55; }
+.ex-strip.on .exg.on { opacity: 1; background: #3A3A3C; }
+.exg.on span:last-child { color: var(--label); }
+/* bieg ma do 6 miar: przełącznik przewija się w bok zamiast ściskać napisy */
+.seg.wide { overflow-x: auto; scrollbar-width: none; }
+.seg.wide::-webkit-scrollbar { display: none; }
+.seg.wide button { flex: 1 0 auto; padding: 0 12px; }
+@media (prefers-reduced-motion: reduce) { .bt img { animation: none; } .exg, .exg:active { transition: none; transform: none; } }
