@@ -1,16 +1,93 @@
 # Dziennik: Siłka (dawniej GREG Gym)
-_Najnowsze na górze. Format: `## 2026-12-21 (3) — natywna Siłka: nowa zasada wyglądu
+_Najnowsze na górze. Format: `## RRRR-MM-DD — temat sesji` + 2–5 linii: co zrobiliśmy, co dalej._
+
+## 2026-12-23 — natywna: wejście w trening, drabinka pisma, ciężar talerza, kamera
+- Zrobione 5 pozycji planu wyglądu (lista w `docs/native-visual-plan.md`). Kod: `Step` w `Theme.swift`, `Arrive` w `ActiveWorkoutView`, `flex`/`hit`/`kick` w `Gear3D`, `leave` w `BodyStage`, `ZoomSource` na sylwetce w `BodyScreen`, `hold` w `Haptics`.
+- Znalezione przy teście i naprawione: po ostatniej serii scena była pusta 4–8 s przy zmianie gryf → szafa (dwie sceny 3D naraz) → stara znika przed nową, 3/3 próby od razu. Nierozwiązane: okno sprzętu w trakcie treningu puste ok. 5 s w symulatorze (próba kolejkowania scen nie pomogła, cofnięta).
+- Klikane w symulatorze: start, przerwa, zamiana sprzętu, koniec, podsumowanie, partia i powrót. Dane symulatora przywrócone. Dalej: iPhone kablem.
+
+## 2026-12-22 (10) — strona BUILD 18: wygląd z natywnej
+- Przeniesione: srebrne wykresy, rok w dwóch połowach, sylwetki w Historii (`Body3D.thumb`, `btFill`), pas partii, wiersz biegu, limonkowe mięśnie treningu (też natywna). Naprawione: tytuł kalendarza przycięty przy przewijaniu (błąd z 3.0.0), przełącznik miar biegu, domyślna miara z jednym wynikiem.
+- Test: 64 ekrany × 375 i 393, 0 błędów. Pliki porównane z `curl`: do wgrania 17. Dalej: Greg wgrywa; natywna — reszta planu wyglądu.
+
+## 2026-12-22 (9) — natywna: bieg z GPS i rekordy na dystansach
+- Śledzenie, ekran biegu, ekran blokady, podsumowanie z trasą, szczegóły z mapą. Rekordy biegu: najszybszy odcinek 1/5/10 km, półmaraton, maraton; samo tempo przestało być pucharem. Wspólny rdzeń: `app.js` (także strona).
+- Testy: liczby trasy (pauza, stanie, skok GPS), 9 sprawdzeń rekordów i dubli ze Stravy, próbny bieg w symulatorze z zabiciem apki w trakcie. Znalezione i naprawione: trasa ginęła przy zapisie treningu, skok GPS po postoju liczył się jako bieg, pusta karta „Porównanie”. Dane symulatora przywrócone. Dalej: strona.
+
+## 2026-12-22 (8) — natywna: nowy wygląd na pozostałych ekranach
+- Po „rób resztę w tym stylu na maksa”: scena sprzętu w treningu, podsumowanie i szczegóły z sylwetką, rekord na gryfie z żywym wykresem, srebrne wykresy, Historia z sylwetkami, pas partii, Profil z rokiem w dwóch połowach, okna z jednym limonkowym przyciskiem.
+- Znalezione i naprawione przy oglądaniu: ucięte pierwsze litery wierszy (przejście zoom), powtórzona liczba nad wykresem, talerz ucięty krawędzią sceny. Nagrane w ruchu: wykres, podjazd kamery, zapalanie mięśni. Dane symulatora przywrócone. Dalej: decyzja o biegu z GPS, potem iPhone.
+
+## 2026-12-22 (7) — natywna: pilot nowego wyglądu
+- 3 krytyków + weryfikacja (ok. 1,1 mln tokenów; pierwsza próba padła na limicie) → `docs/native-visual-plan.md`. Karta Trening z żywą sylwetką i wyborem dnia, nowe ✓, wspólne wygaszenie góry i dołu.
+- Naprawione: „Porównaj lata” (funkcja `nativeYears` wypadła w 7cd1e13). Przewijanie, obrót, wybór dnia, start i ✓ kliknięte w symulatorze; dane symulatora przywrócone. Dalej: decyzja Grega o kierunku.
+
+## 2026-12-22 (6) — naprawy po audycie przeklikane, 3.0.0 gotowe do wgrania
+- Strona i natywna: sprawdzone naprawy krytyczne (wpisywanie serii, edycja w trakcie treningu, kopie, uszkodzony i nieczytelny plik, brak zapisu) — 31 pozycji odhaczonych w audycie.
+- **Znalezione przy teście i naprawione:** ekran kamieni ważył 4,3 MB (grawery wpisane w stronę → adresy blob, 11 KB); nagłówek tabeli przy RIR się stykał (strona) i łamał (natywna); pasek „nie da się zapisać” zasłaniał tytuł i „Zakończ” (natywna); „Anuluj” w edycji treningu gubiło zmiany bez pytania (natywna).
+- Automat: 64 ekrany × 2 rozmiary, 0 błędów. Dane symulatora przywrócone. Dalej: Greg wgrywa, potem natywna na iPhone.
+
+## 2026-12-22 (5) — audyt, naprawy i wygląd premium
+- Audyt (103 pozycje), poprawki w kodzie, ankiety z obrazkami „teraz / propozycja”, usunięcia zatwierdzone przez Grega, 21 grawerów, dziedziny „Dieta” i „Najdłuższy bieg”; strona dostała wygląd natywnej.
+- Uwagi Grega na żywo: prześwitujący pasek kart, stare ikony, pasek bez podpisów, tytuły natywnej wyżej — zrobione.
+- Zużycie agentów: ok. 5 mln tokenów (audyt 2,2, naprawy 1,9, krytycy 0,7, grawer 0,2). Dalej: przeklikać naprawy krytyczne, potem wgranie.
+
+## 2026-12-22 (4) — 3.0.0: kamienie, ukryte osiągnięcia, animacja logo, haptyka
+- Strona i natywna: kamienie jako talerze (brąz → diament, komplet), 21 ukrytych osiągnięć, potwierdzanie wyników, profil z urodzinami i tortem, krój, animacja startu; natywna: haptyka. Kilka rund uwag Grega do platyny i diamentu.
+- Złapany błąd: po wpisaniu daty urodzenia strona przy następnym otwarciu pokazywała puste dane (naprawione, nigdy nie było na stronie).
+- Dalej: Greg wgrywa 15 plików; rozmowa o progach platyny; audyt natywnej (`ultracode audyt Siłki`), potem iPhone kablem.
+
+## 2026-12-22 — plan audytu natywnej
+- Greg: „nie oszczędzamy na jakości” → 7 agentów, bez sufitu. Plan w `docs/audit-plan.md`; dalej: pakiet 3.0, potem audyt na słowo Grega.
+
+## 2026-12-22 (3) — 2.9.0: porównanie siły
+- Pomysł Grega (% silniejszy od innych + proporcje, krotność masy ciała, „do siebie z przeszłości”). Strona i natywna, wspólny `strength.js`; baza OpenPowerlifting pobrana za zgodą (4,1 mln startów).
+- Test: liczby sprawdzone ręcznie i na skrajnych wagach, 63 ekrany × 2 rozmiary, 0 błędów; natywna w symulatorze: karta, Rekordy, zapis płci ✅, dane symulatora przywrócone. Niesprawdzone: odtworzenie `sex` z kopii klikane, prawdziwy iPhone.
+- Dalej: Greg wgrywa 2.9.0; nowe kamienie milowe po jego zgodzie.
+
+## 2026-12-22 (2) — przegląd, pełny test i strona 2.8
+- Natywna: widżety i pierścień bez gradientów, ten sam kolor kafelka i jego ekranu, kafelek Siła → własny ekran, pytania o zgodę na środku ekranu (dymek iOS 26 wskazywał pustą kartę), czerwony kosz, kopia pokazuje nazwę folderu.
+- Sprawdzone w symulatorze: kopia do folderu (1:1, 263 treningi), usuwanie treningu, trening zostawiony na noc, wszystkie okna sprzętu, dyktowanie, tętno na danych udawanych.
+- **Naprawione błędy z testu:** duży przedmiot 3D (kettla, talerze) nie pojawiał się w 9 na 14 otwarć (19 miniatur naraz przygotowywało te same faktury) → jedno wspólne przygotowanie, 12/12; „Cofnij” przerobione na przywracanie stanu sprzed zmiany; komunikat zasłaniał mikrofon → na dole nad paskiem kart; okno pasa prześwitywało; „Wpisz” znika po ukończeniu ćwiczenia.
+- Sylwetka: granice partii gładkie (siatka cięta wzdłuż linii, bez kanciastego wcięcia na udzie) — apka i strona.
+- Test klikany zaliczony: obrót, szczypanie, stuknięcie w partię, edycja treningu, waga, cel, pomiar, własne ćwiczenie, usuwanie i Cofnij (pomiar, seria), +30 s, kettla, stanowisko, przywracanie kopii, przypomnienie (przyszło), odczyt zrzutu Fitatu (na Macu tym samym modułem). Zostaje na iPhone: pas, mikrofon, wibracje.
+- Strona: sylwetka przepisana na nowy silnik i nowy model (`src/figure.bin`, `tools/pack_figure.py`) — działa lokalnie.
+- **Strona 2.8.0 BUILD 14 gotowa lokalnie:** logo C3, płaskie kolory, sprzęt od nowa, mięśnie na sylwetce, pytanie o zostawiony trening. Test: 63 ekrany × 2 rozmiary, 0 błędów; zakończenie/kontynuacja/odrzucenie, Stalowe/Bumpery, zdejmowanie talerzy, praca offline, obrazek ✅.
+- Natywna, dokończone: notatka przy ćwiczeniu, jedzenie (zapis, usunięcie, Cofnij), plan (usunięcie, Cofnij, Start), okna talerzy, szafy, pasa i gumy. Dane symulatora przywrócone.
+- Dalej: Greg wgrywa 2.8.0 (lista w STATUS); instalacja natywnej na iPhonie kablem.
+
+## 2026-12-22 — logo C3 i czyste okna
+- Logo C3 (wybór Grega) w ikonie, podsumowaniu, obrazku. Okna formularzy bez prześwitów, wykresy słupkowe płaskie. Dyktowanie zajmuje następną serię (sprawdzone).
+- Dalej: pełny test (lista w STATUS), potem instalacja na iPhonie Grega kablem.
+
+## 2026-12-21 (noc) — funkcje iPhone'a i standard premium
+- Zbudowane: ekran blokady i Dynamic Island, widżety, wibracje, pas tętna, Zdrowie, dyktowanie, przypomnienie. Import ze Zdrowia sprawdzony w symulatorze (bieg z tętnem, waga).
+- Puchar, monety i logo 3D odrzucone przez Grega; wygląd uproszczony. Dalej: wybór logo, reszta ekranów, pełny test, iPhone.
+
+## 2026-12-21 (5) — natywna Siłka: wszystkie ekrany + własna sylwetka 3D
+- Wszystkie karty natywnie (Historia, Ćwiczenia, Ciało, Profil, Ustawienia, formularze, plany, partia, waga, obwody, jedzenie, rekordy, porównanie lat, ciekawostki).
+- Greg: „nie cringe'owo, tylko profesjonalnie”, „zrób własną sylwetkę, dopieszczoną”, potem „postarałbyś się bardziej z sylwetką” → druga wersja rzeźby: każdy mięsień osobną bryłą (`tools/export_body_pieces.py` → `tools/sculpt_body.swift` → `tools/bake_body_ao.swift` → `figure.bin`), brzuch wzorem, równe granice partii; na ekranie partii kadr na mięsień (`GroupHero`).
+- Przegląd zrzutów: nagłówki jak w iOS 26, promień kart 20, krawędzie wykresów, skala kalorii, ciekawostki w jednej karcie, spokojniejsze kolory w treningu, „Rozgrzewka” w jednej linii, „Zapisz” nieaktywne przy pustym celu i pomiarze.
+- Sprawdzone palcem w symulatorze: start planu, przytrzymanie KG → talerze (Stalowe / Bumpery, +2,5), Gotowe, ✓ z rekordem i przerwą.
+- Dalej: propozycja całości dla Grega (STATUS → Następne kroki), po jego „tak” — dokończenie.
+
+## 2026-12-21 (3) — natywna Siłka: nowa zasada wyglądu
 - Greg: „mając Xcode dalej ograniczamy się do możliwości strony” — słusznie (kopiowałem układ i rysunki 2D). Ankieta: liczenie wspólne (JS), wygląd i ruch od nowa natywnie; pierwszy pokaz: sprzęt w 3D (RealityKit).
 - Zbudowane: `Gear3D.swift` — talerze na gryfie w 3D (RealityKit), podpięte w oknie talerzy; po własnym przeglądzie zrzutów: jaśniejsze studio (chrom był czarny), zacisk z ramionami na krzyż w dół, dłuższy gryf. Test w symulatorze: dokładanie, zdejmowanie stuknięciem, powrót po obrocie ✅.
 - Greg: bumpery tylko do martwego ciągu, przy wyciskaniu żeliwne „w tej kolorystyce” → kalibrowane talerze stalowe (wymiary wg Eleiko IPF), przełącznik Stalowe / Bumpery pamiętany dla ćwiczenia, ikony siatki zgodne; kadr zawsze z całą tuleją, światło od strony widza. Test w oknie (przysiad → Stalowe, przełączenie ✅).
 - Dalej: szybszy start sceny, pas, hantel, kettla w 3D.
+
+## 2026-12-21 (4) — natywna Siłka: cały sprzęt w 3D
+- Hantel i kettla przebudowane (kula płynnie przechodzi w rączkę, stalowa rączka zawodniczej, gumowe głowice o miękkich krawędziach), nowe studio HDR, pas z łańcuchem z ogniw i wahadłem, miniatury w siatkach z tych samych modeli.
+- Greg: napisy na talerzach za małe → większe, po łuku; „zmieniłbym czcionkę” → 4 wersje na talerzach, wybrał C (wąska techniczna).
+- Przegląd własny: ściany głowic na odwrót, prostokąt wokół nadruku, prześwietlenie, studio obrócone o 180°, uchwyt zacisku w gumie, zgubiona liczba na 0,5 kg — poprawione.
+- Dalej: okna pasa/kettli/hantla w treningu, szafa i guma w 3D.
 
 ## 2026-12-21 — natywna Siłka: okna sprzętu (talerze, szafa, hantel, kettla, pas, guma)
 - `native-api.js`: `nativeSheet`/`nativeGear`/`nativeSheetAct`/`nativeGearOpen` (logika okien strony), `textW` przez Swift `__textW`; `SheetBridge.swift`, `GearSheet.swift`, `GearDrawings.swift` (Canvas z fakturami gumy, żeliwa, stali, radełka). Zdjęcia stanowisk w App Group `photos/` (nie w kopii), `NSCameraUsageDescription`.
 - Test w symulatorze: przytrzymanie KG i menu serii otwierają okno; stojak dokłada, stuknięcie talerza zdejmuje, Gotowe zamyka; szafa, pas, guma (−20 kg), kettla, hantel ✅. Poprawki po uwagach Grega: „2,5 jest zamknięte” = brak otworu → otwór z gryfem w każdym talerzu, mniejszy napis obok (najpierw źle zrozumiałem i rozsunąłem talerze — „brzydko”, cofnięte); „gryf słaby” → nowy gryf (chrom, radełko, kołnierz, tuleja, pogrubiony).
 - Test logiki bez symulatora: `<scratchpad>/jsc/t <Web> skrypt.js` (Swift + JavaScriptCore, wszystkie pliki JS apki).
 - Dalej: stanowisko i notatki w symulatorze, Live Activity z ✓.
-
 
 ## 2026-12-21 (2) — natywna Siłka: przegląd grafiki okien sprzętu + strona BUILD 13
 - Greg: „masz być swoim największym krytykiem” → poprawione po kolei na zbliżeniach: zacisk (najpierw zawodniczy — „dramatycznie”, potem sprężynowy z ankiety), talerze (faza gumy, wkładka ze śrubami, toczona stal), pas (Greg: łańcuch z góry przez otwór i z powrotem do góry), guma (drążek był niemożliwy fizycznie — „komicznie” → leży płasko, bez szwów na łukach), hantel (Greg wskazał styk uchwytu: przecięta linia → podkładka, tuleja i uchwyt w dokładnej perspektywie), kettla (rogi, odblask, krawędź światła po złej stronie), siatki (kettle obcięte do ośmiokątów — błąd pola).
@@ -19,8 +96,6 @@ _Najnowsze na górze. Format: `## 2026-12-21 (3) — natywna Siłka: nowa zasada
 - Greg: zacisk „dostawiony do ciężaru”, ma wyglądać na zaciśnięty → sprężyna przy czole ostatniego talerza, zwoje ciasno (r = tuleja + pół drutu), cień docisku; `nativeFanGeo` bez miejsca na zacisk z prawej (rysunek większy).
 - Test lżejszych ciężarów (Greg): pusty gryf, 1 × 20, 1 × 1,25, 10 + 0,25 — bez nakładania; przy 0,5 i 0,25 na końcu napis bardzo mały (talerz mały, środek zajmuje zacisk). Dane testowe przysiadu (seria 3) zmienione na 40,5 kg.
 - Dalej: Greg wgrywa `app.js` + `sw.js`; natywna: stanowisko i notatki, Live Activity; wygląd talerzy przenieść na stronę przy następnej wersji.
-
-## RRRR-MM-DD — temat sesji` + 2–5 linii: co zrobiliśmy, co dalej._
 
 ## 2026-12-20 — natywna Siłka: rozpoznanie okien treningu
 - Przeczytane okna strony (sprzęt: talerze, hantle, szafa, kettla, pas, guma; stanowisko ze zdjęciem; notatki) + zrzuty jako wzór. Plan budowy w STATUS (krok 1). Kod jeszcze niepisany — przerwane limitem użycia.
