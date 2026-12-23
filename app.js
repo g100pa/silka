@@ -3,7 +3,7 @@
 'use strict';
 
 const VERSION = '3.0.0';
-const BUILD = 24; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const BUILD = 25; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -57,8 +57,12 @@ const kmIn = (d) => (d == null ? '' : fmtIn(Math.round(d) / 1000));
 const fmtDist = (d) => (d < 1000 ? `${fmt(d, 0)} m` : `${fmt(d / 1000, 2)} km`);
 const paceOf = (s) => (s.d > 0 && s.t > 0 ? s.t / (s.d / 1000) : null); // sekundy na km
 // v2.0.18: pływanie — tempo na 100 m (w danych dalej s/km)
-const fmtPace = (v, type) => (type === 'swim' ? `${fmtTime(Math.round(v / 10))}/100 m` : `${fmtTime(v)}/km`);
-const RUNLIKE = { run: 1, swim: 1 }; // dystans + czas (bieg, pływanie)
+const fmtPace = (v, type) => (type === 'ride' ? `${fmt(3600 / v, 1)} km/h` : type === 'swim' ? `${fmtTime(Math.round(v / 10))}/100 m` : `${fmtTime(v)}/km`);
+const RUNLIKE = { run: 1, swim: 1, ride: 1 }; // dystans + czas (bieg, pływanie, rower)
+const DUO = { ...RUNLIKE, floors: 1 }; // dwa wyniki naraz, wystarczy jeden: + schody (piętra w `r`, czas w `t`)
+const floorsN = (n) => `${fmt(n, 0)} ${plural(n, 'piętro', 'piętra', 'pięter')}`;
+const fpm = (s) => (s.r > 0 && s.t > 0 ? s.r / (s.t / 60) : null); // piętra na minutę
+const PACE_W = (type) => (type === 'ride' ? 'Prędkość' : 'Tempo'); // rower: km/h, reszta: czas na odcinek
 
 const DF = {
   day: new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' }),
@@ -253,7 +257,8 @@ function cleanDbn(o) { // v1.12.2: sprzęt w kalkulatorze: 0 sztanga / talerze, 
 // v1.16: cele — { exId: { w, r } kg × powt. | { r, w? } masa ciała | { t } s | { d } m | { k: 'b5k', t } bieg; at: dzień ustawienia }.
 const GOAL_RUN = [['b1k', '1 km', 1000], ['b5k', '5 km', 5000], ['b10k', '10 km', 10000]];
 const GOAL_SWIM = [['s100', '100 m', 100], ['s400', '400 m', 400], ['s1k', '1 km', 1000]]; // v2.0.18
-const goalDists = (t) => (t === 'swim' ? GOAL_SWIM : GOAL_RUN);
+const GOAL_RIDE = [['r10k', '10 km', 10000], ['r20k', '20 km', 20000], ['r40k', '40 km', 40000], ['r100k', '100 km', 100000]];
+const goalDists = (t) => (t === 'swim' ? GOAL_SWIM : t === 'ride' ? GOAL_RIDE : GOAL_RUN);
 // 2.3.0 (BUILD 10, Greg: „kilka celów na ćwiczenie”): S.goals[exId] = LISTA celów (każdy z własnym `i`); stary zapis (jeden obiekt) → lista z jednym celem.
 const newGid = () => Math.random().toString(36).slice(2, 8);
 function cleanGoals(o) {
@@ -278,7 +283,7 @@ function cleanGoal(g, ok) {
     if (ok(g.r, 1, 1000)) x.r = Math.round(g.r);
     if (ok(g.t, 1, 864e2)) x.t = Math.round(g.t);
     if (ok(g.d, 1, 1e6)) x.d = Math.round(g.d);
-    if ([...GOAL_RUN, ...GOAL_SWIM].some((z) => z[0] === g.k)) x.k = g.k;
+    if ([...GOAL_RUN, ...GOAL_SWIM, ...GOAL_RIDE].some((z) => z[0] === g.k)) x.k = g.k;
     if (!(x.r || x.t || x.d || x.w > 0)) return null;
     if (/^\d{4}-\d{2}-\d{2}$/.test(g.at)) x.at = g.at;
     return x;
@@ -289,11 +294,11 @@ const allGoals = () => Object.entries(S.goals).filter(([id]) => exMap().has(id))
 // Ten sam „slot” = ten sam cel w innym zapisie: ciężar × te same powtórzenia, te same powtórzenia z masą ciała, ten sam dystans biegu/pływania.
 function goalSameSlot(e, a, b) {
   if (e.type === 'wr' || e.type === 'bw') return (a.r || 1) === (b.r || 1) && (e.type === 'wr' || (a.w || 0) === (b.w || 0));
-  if (e.type === 'run' || e.type === 'swim') return a.k === b.k;
+  if (RUNLIKE[e.type]) return a.k === b.k;
   return false;
 }
 function goalSort(e, list) {
-  const key = (g) => (e.type === 'wr' || e.type === 'bw' ? (g.r || 1) * 1e4 + (g.w || 0) : e.type === 'run' || e.type === 'swim' ? (goalDists(e.type).find((z) => z[0] === g.k) || [0, 0, 0])[2] : (g.t || g.d || 0));
+  const key = (g) => (e.type === 'wr' || e.type === 'bw' ? (g.r || 1) * 1e4 + (g.w || 0) : RUNLIKE[e.type] ? (goalDists(e.type).find((z) => z[0] === g.k) || [0, 0, 0])[2] : (g.t || g.d || g.r || 0));
   return list.sort((a, b) => key(a) - key(b));
 }
 function cleanBars(o) {
@@ -384,6 +389,8 @@ const TYPES = {
   run: { label: 'Bieg', cols: ['km', 'Czas'], f2: 't', in1: 'km', in2: 'rt', fs: ['d', 't'] },
   // v2.0.18: pływanie — dystans w metrach (liczba < 10 = km), czas, tempo na 100 m
   swim: { label: 'Pływanie', cols: ['m', 'Czas'], f2: 't', in1: 'sm', in2: 'rt', fs: ['d', 't'] },
+  ride: { label: 'Rower', cols: ['km', 'Czas'], f2: 't', in1: 'km', in2: 'rt', fs: ['d', 't'] },
+  floors: { label: 'Piętra i czas', cols: ['Piętra', 'Czas'], f2: 't', in1: 'r', in2: 'rt', fs: ['r', 't'] }, // 3.0.0 BUILD 25 (prośba Grega)
 };
 const fieldsOf = (type) => TYPES[type].fs || ['w', TYPES[type].f2];
 
@@ -400,6 +407,7 @@ const itemType = (it) => exById(it.exId).type;
 const isUsed = (id) => S.workouts.some((w) => w.items.some((it) => it.exId === id)) || !!(S.active && S.active.items.some((it) => it.exId === id));
 
 function setValid(s, type) {
+  if (type === 'floors') return s.r > 0 || s.t > 0;
   if (RUNLIKE[type]) return s.d > 0 || s.t > 0; // sam dystans (np. bieżnia) albo sam czas też się liczy
   const v = s[TYPES[type].f2]; return v != null && v > 0;
 }
@@ -419,14 +427,15 @@ function setShort(s, type) {
     case 'bw': return s.w ? `${s.w > 0 ? '+' : ''}${w} × ${s.r}` : `${s.r} powt.`;
     case 'time': return fmtTime(s.t) + (s.w ? ` · ${w} kg` : '');
     case 'dist': return `${fmt(s.d, 0)} m` + (s.w ? ` · ${w} kg` : '');
-    case 'run': case 'swim': return [s.d > 0 ? fmtDist(s.d) : '', s.t > 0 ? fmtTime(s.t) : ''].filter(Boolean).join(' · ');
+    case 'run': case 'swim': case 'ride': return [s.d > 0 ? fmtDist(s.d) : '', s.t > 0 ? fmtTime(s.t) : ''].filter(Boolean).join(' · ');
+    case 'floors': return [s.r > 0 ? floorsN(s.r) : '', s.t > 0 ? fmtTime(s.t) : ''].filter(Boolean).join(' · ');
     default: return '';
   }
 }
 function setLong(s, type) {
   if (type === 'wr') return `${fmt(s.w || 0, 2)} kg × ${s.r}`;
   if (type === 'bw' && s.w) return `${s.w > 0 ? '+' : ''}${fmt(s.w, 2)} kg × ${s.r}`;
-  if (RUNLIKE[type]) { const p = paceOf(s); return setShort(s, type) + (p ? ` · ${fmtPace(p, type)}` : '') + (s.hr ? ` · ♥ ${s.hr}${s.hrx ? `/${s.hrx}` : ''}` : ''); }
+  if (DUO[type]) { const p = paceText(s, type).replace(/^\S+ /, ''); return setShort(s, type) + (p ? ` · ${p}` : '') + (s.hr ? ` · ♥ ${s.hr}${s.hrx ? `/${s.hrx}` : ''}` : ''); }
   return setShort(s, type);
 }
 
@@ -460,7 +469,13 @@ const REC = {
     ['pace', 'Najszybsze tempo', (s) => (s.d >= 100 ? paceOf(s) : null), 'pace100', 'lo'],
     ['s100', 'Najlepsze 100 m', (s) => bestKm(s, 100), 'time', 'lo opt'], ['s400', 'Najlepsze 400 m', (s) => bestKm(s, 400), 'time', 'lo opt'],
     ['s1k', 'Najlepszy 1 km', (s) => bestKm(s, 1000), 'time', 'lo opt']],
+  floors: [['fl', 'Najwięcej', (s) => s.r || null, 'floors'], ['maxt', 'Najdłużej', (s) => s.t || null, 'time'], ['fpm', 'Najszybsze tempo', (s) => (s.r >= 10 ? fpm(s) : null), 'fpm', 'opt']],
+  ride: [['maxd', 'Najdalej', (s) => s.d || null, 'dist'], ['maxt', 'Najdłużej', (s) => s.t || null, 'time'],
+    ['spd', 'Najwyższa średnia', (s) => (s.d >= 5000 ? kmh(s) : null), 'kmh'],
+    ['r10k', 'Najlepsze 10 km', (s) => bestKm(s, 10000), 'time', 'lo opt'], ['r20k', 'Najlepsze 20 km', (s) => bestKm(s, 20000), 'time', 'lo opt'],
+    ['r40k', 'Najlepsze 40 km', (s) => bestKm(s, 40000), 'time', 'lo opt'], ['r100k', 'Najlepsze 100 km', (s) => bestKm(s, 100000), 'time', 'lo opt']],
 };
+function kmh(s) { return s.d > 0 && s.t > 0 ? (s.d / s.t) * 3.6 : null; }
 function bestKm(s, m) {
   const b = s.best; // odcinki z GPS ważne, dopóki nikt nie poprawił dystansu ani czasu ręcznie
   if (b && b.d === s.d && b.t === s.t) return b[m] || null;
@@ -469,7 +484,7 @@ function bestKm(s, m) {
 const isLo = (def) => !!(def && def[4] && def[4].includes('lo'));
 const better = (def, v, old) => (isLo(def) ? v < old - 1e-9 : v > old + 1e-9);
 // Bieg: puchary za czas na dystansie i najdłuższą trasę. Samo tempo bez dystansu nie jest rekordem (Greg, 2026-12-22: „coraz szybciej dany dystans”).
-const PRK = { wr: ['maxw'], bw: ['maxr', 'maxw'], time: ['maxt'], dist: ['maxd'], run: ['bm', 'bhm', 'b10k', 'b5k', 'b1k', 'maxd'], swim: ['maxd', 'pace', 's400', 's1k'] };
+const PRK = { wr: ['maxw'], bw: ['maxr', 'maxw'], time: ['maxt'], dist: ['maxd'], run: ['bm', 'bhm', 'b10k', 'b5k', 'b1k', 'maxd'], swim: ['maxd', 'pace', 's400', 's1k'], ride: ['r100k', 'r40k', 'r20k', 'r10k', 'maxd'], floors: ['fl'] };
 const CHART = {
   wr: [['maxw', 'Maks. ciężar', wPos, 'max', 'kg'], ['vol', 'Objętość', (s) => (s.w || 0) * s.r, 'sum', 'kg'], ['e1rm', 'Szac. 1RM', (s) => e1rm(s.w, s.r), 'max', 'kg']],
   bw: [['maxr', 'Powtórzenia', (s) => s.r, 'max', 'reps'], ['maxw', 'Dociążenie', wPos, 'max', 'kg'], ['e1rm', 'Szac. 1RM', bwE1rm, 'max', 'kgp']], // v2.0.10
@@ -480,6 +495,9 @@ const CHART = {
     ['b5k', '5 km', (s) => bestKm(s, 5000), 'min', 'time'], ['b10k', '10 km', (s) => bestKm(s, 10000), 'min', 'time']],
   swim: [['pace', 'Tempo', (s) => (s.d >= 100 ? paceOf(s) : null), 'min', 'pace100'], ['maxd', 'Najdalej', (s) => s.d || null, 'max', 'dist'],
     ['km', 'Suma', (s) => s.d || null, 'sum', 'dist']],
+  floors: [['fl', 'Piętra', (s) => s.r || null, 'max', 'floors'], ['fpm', 'Tempo', (s) => (s.r >= 10 ? fpm(s) : null), 'max', 'fpm'], ['maxt', 'Najdłużej', (s) => s.t || null, 'max', 'time']],
+  ride: [['maxd', 'Najdalej', (s) => s.d || null, 'max', 'dist'], ['spd', 'Prędkość', (s) => (s.d >= 5000 ? kmh(s) : null), 'max', 'kmh'],
+    ['km', 'Suma km', (s) => s.d || null, 'sum', 'dist'], ['r10k', '10 km', (s) => bestKm(s, 10000), 'min', 'time'], ['r20k', '20 km', (s) => bestKm(s, 20000), 'min', 'time']],
 };
 function fmtVal(v, unit, s, type) {
   if (v == null) return '—';
@@ -491,6 +509,9 @@ function fmtVal(v, unit, s, type) {
     case 'time': return fmtTime(v);
     case 'm': return `${fmt(v, 0)} m`;
     case 'dist': return fmtDist(v);
+    case 'floors': return floorsN(v);
+    case 'fpm': { const n = Math.round(v * 10) / 10; return `${fmt(n, 1)} ${Number.isInteger(n) ? plural(n, 'piętro', 'piętra', 'pięter') : 'piętra'}/min`; }
+    case 'kmh': return `${fmt(v, 1)} km/h`;
     case 'pace': return fmtPace(v);
     case 'pace100': return fmtPace(v, 'swim');
     case 'set': return s ? setLong(s, type) : fmt(v, 0);
@@ -565,7 +586,7 @@ function computePRs(w, hist) {
     for (const it2 of w.items) if (it2.exId === it.exId) accRec(cur, it2.sets, type, w.start);
     const head = new Set();
     // bieg bez GPS: krótsze dystanse są przeliczone z tego samego tempa, więc puchar tylko za najdłuższy z nich
-    const twice = (k) => type === 'run' && k[0] === 'b' && !cur[k].s.best && out.some((p) => p.exId === it.exId && p.k[0] === 'b' && cur[p.k].s === cur[k].s);
+    const twice = (k) => (type === 'run' || type === 'ride') && /^[br]\d|^b[hm]/.test(k) && !cur[k].s.best && out.some((p) => p.exId === it.exId && /^[br]\d|^b[hm]/.test(p.k) && cur[p.k].s === cur[k].s);
     for (const k of PRK[type]) if (cur[k] && prior[k] && !twice(k) && better(REC[type].find((x) => x[0] === k), cur[k].v, prior[k].v)) { out.push({ exId: it.exId, k, v: cur[k].v, old: prior[k].v }); head.add(cur[k].s); }
     if (!BYREPS[type]) continue;
     const past = hist ? [...hist(it.exId).top.values()] : pastSets(it.exId, type, w.start, w.id); // 2.4.0: rekordy „na N powtórzeń” — te same serie, które dostały puchar
@@ -729,6 +750,13 @@ function progressText(it, w) {
   if (!sets.length) return '';
   const days = Math.round((startOfDay(w.start) - startOfDay(last.start)) / 864e5);
   if (RUNLIKE[e.type]) return runHint(sets, days, e.type);
+  if (e.type === 'floors') {
+    const best = Math.max(...sets.map((s) => s.r || 0));
+    if (!best) return '';
+    if (days > BREAK_DAYS) return `Przerwa ${days} dni — dziś spokojniej, mniej pięter albo wolniej`;
+    hintT = { r: best + Math.max(1, Math.round(best * 0.05)) };
+    return `Ostatnio najwięcej ${floorsN(best)} — dziś ${floorsN(hintT.r)}`;
+  }
   const top = Math.max(...sets.map((s) => s.w || 0));
   const kg = (v) => `${fmt(v, 2)} kg`;
   if (days > BREAK_DAYS) {
@@ -774,11 +802,11 @@ function runHint(sets, days, type = 'run') {
     const avgD = dd.length ? dd.reduce((a, s) => a + s.d, 0) / dd.length : 0;
     const avgT = tt.length ? tt.reduce((a, s) => a + s.t, 0) / tt.length : 0;
     last = `${n} × ${avgD ? fmtDist(Math.round(avgD / 10) * 10) : fmtTime(avgT)}${avgD && avgT ? `, średnio ${fmtTime(avgT)} (${fmtPace(avgT / (avgD / 1000), type)})` : ''}`;
-    if (days > BREAK_DAYS) return `Przerwa ${days} dni — dziś spokojniej: mniej odcinków albo wolniej`;
+    if (days > BREAK_DAYS) return `Przerwa ${days} dni — dziś spokojniej, mniej odcinków albo wolniej`;
     return `Ostatnio ${last} — dziś tyle samo odcinków 1–2 s szybciej albo jeden więcej`;
   }
   last = setLong(sets[0], type);
-  if (days > BREAK_DAYS) return `Przerwa ${days} dni — dziś spokojniej: krócej albo wolniej`;
+  if (days > BREAK_DAYS) return `Przerwa ${days} dni — dziś spokojniej, krócej albo wolniej`;
   return `Ostatnio ${last} — dziś ten sam dystans szybciej albo ok. 10% dalej`;
 }
 // Notatki przy seriach z ostatniego razu (np. „ból barku”) — żeby nie zapomnieć.
@@ -829,8 +857,9 @@ function goalMetric(e, g) {
     case 'wr': return { k: 'e1rm', fn: (s) => (g.r > 12 && s.w > 0 && s.r > 1 ? s.w * (1 + s.r / 30) : e1rm(s.w, s.r)), target: (g.r || 1) > 1 ? g.w * (1 + g.r / 30) : g.w };
     case 'bw': return { k: 'maxr', fn: (s) => ((s.w || 0) >= (g.w || 0) ? s.r : null), target: g.r };
     case 'time': return { k: 'maxt', fn: (s) => s.t, target: g.t };
+    case 'floors': return { k: 'fl', fn: (s) => s.r || null, target: g.r };
     case 'dist': return { k: 'maxd', fn: (s) => s.d, target: g.d };
-    case 'run': case 'swim': { const L = goalDists(e.type), z = L.find((x) => x[0] === g.k) || L[1]; return { k: z[0], fn: (s) => bestKm(s, z[2]), target: g.t, lo: true }; }
+    case 'run': case 'swim': case 'ride': { const L = goalDists(e.type), z = L.find((x) => x[0] === g.k) || L[1]; return { k: z[0], fn: (s) => bestKm(s, z[2]), target: g.t, lo: true }; }
   }
   return null;
 }
@@ -839,8 +868,9 @@ function goalLabel(e, g) {
     case 'wr': return `${fmt(g.w, 2)} kg × ${g.r || 1}`;
     case 'bw': return `${g.r} powt.${g.w > 0 ? ` +${fmt(g.w, 2)} kg` : ''}`;
     case 'time': return fmtTime(g.t);
+    case 'floors': return floorsN(g.r);
     case 'dist': return fmtDist(g.d);
-    case 'run': case 'swim': { const L = goalDists(e.type), z = L.find((x) => x[0] === g.k) || L[1]; return `${z[1]} w ${fmtTime(g.t)}`; }
+    case 'run': case 'swim': case 'ride': { const L = goalDists(e.type), z = L.find((x) => x[0] === g.k) || L[1]; return `${z[1]} w ${fmtTime(g.t)}`; }
   }
   return '';
 }
@@ -851,8 +881,9 @@ function goalMet(e, g, s) {
     case 'wr': return s.w >= g.w && s.r >= (g.r || 1);
     case 'bw': return s.r >= g.r && (s.w || 0) >= (g.w || 0);
     case 'time': return s.t >= g.t;
+    case 'floors': return s.r >= g.r;
     case 'dist': return s.d >= g.d;
-    case 'run': case 'swim': { const v = goalMetric(e, g).fn(s); return v != null && v <= g.t + 1e-9; }
+    case 'run': case 'swim': case 'ride': { const v = goalMetric(e, g).fn(s); return v != null && v <= g.t + 1e-9; }
   }
   return false;
 }
@@ -939,7 +970,7 @@ function goalsSection() { // 3.0.0 (premium): na karcie Trening 3 najbliższe ce
 
 function wTitle(w) {
   if (!w.items.length && w.strava) return w.strava.title || 'Trening'; // v1.15: sam trening ze Stravy
-  if (w.items.length === 1 && RUNLIKE[itemType(w.items[0])]) return exById(w.items[0].exId).name; // v1.10: sam bieg → „Bieg”, „Bieżnia”
+  if (w.items.length === 1 && DUO[itemType(w.items[0])]) return exById(w.items[0].exId).name; // v1.10: sam bieg → „Bieg”, „Bieżnia”
   const g = [];
   for (const it of w.items) { const x = exById(it.exId).group; if (!g.includes(x)) g.push(x); }
   if (w.plan && w.plan.name) return [w.plan.name, g.slice(0, 2).join(', ')].filter(Boolean).join(' · '); // v1.12: dzień planu
@@ -960,16 +991,20 @@ function wStats(w) {
 }
 // 3.0.0: trening z samego biegu (pływania): dystans, czas i tempo zamiast liczby serii. null = zwykły trening.
 function runTiles(w) {
+  if (w.items.length && w.items.every((it) => itemType(it) === 'floors')) {
+    const ss = w.items.flatMap((it) => it.sets).filter((s) => !s.warm), r = ss.reduce((a, s) => a + (s.r || 0), 0), t = ss.reduce((a, s) => a + (s.t || 0), 0);
+    return r && t ? [{ k: 'Piętra', v: fmt(r, 0), l: floorsN(r) }, { k: 'Czas', v: fmtTime(t) }, { k: 'Piętra/min', v: fmt(fpm({ r, t }), 1), l: fmtVal(fpm({ r, t }), 'fpm') }] : null;
+  }
   if (!w.items.length || !w.items.every((it) => RUNLIKE[itemType(it)])) return null;
   const ss = w.items.flatMap((it) => it.sets).filter((s) => !s.warm), d = ss.reduce((a, s) => a + (s.d || 0), 0), t = ss.reduce((a, s) => a + (s.t || 0), 0);
   if (!d || !t) return null;
   const one = new Set(w.items.map(itemType)).size === 1;
-  return [{ k: 'Dystans', v: fmtDist(d) }, { k: 'Czas', v: fmtTime(t) }].concat(one ? [{ k: 'Tempo', v: fmtPace(paceOf({ d, t }), itemType(w.items[0])) }] : []);
+  return [{ k: 'Dystans', v: fmtDist(d) }, { k: 'Czas', v: fmtTime(t) }].concat(one ? [{ k: PACE_W(itemType(w.items[0])), v: fmtPace(paceOf({ d, t }), itemType(w.items[0])) }] : []);
 }
 // Wiersz treningu: „1 h 10 min · 12 serii” albo „5,2 km · 27:00 · 5:12/km”.
 function wLine(w, st = wStats(w)) {
   const r = runTiles(w);
-  return r ? r.map((x) => x.v).join(' · ') : `${dur(w.end - w.start)} · ${st.sets} ${plural(st.sets, 'seria', 'serie', 'serii')}`;
+  return r ? r.map((x) => x.l || x.v).join(' · ') : `${dur(w.end - w.start)} · ${st.sets} ${plural(st.sets, 'seria', 'serie', 'serii')}`;
 }
 // Poniedziałek bieżącego tygodnia (offset: -1 = poprzedni tydzień).
 function weekStart(offset = 0) {
@@ -1366,7 +1401,7 @@ const gearAt = (x) => `translate(${n2(x * GX[0])} ${n2(x * GX[1])})`;
 const gearImg = (k, ex = '') => { const [x, y, w, h] = GEAR_IMG[k]; return `<image href="${gearUrl(k)}" x="${n2(x / 3)}" y="${n2(y / 3)}" width="${n2(w / 3)}" height="${n2(h / 3)}"${ex}/>`; };
 // okrąg w płaszczyźnie talerza (promień w metrach), widziany kamerą obrazów
 const gearCirc = (r, ex = '', dy = 0) => `<circle r="${n2(r * GEAR_U)}" transform="translate(0 ${dy}) matrix(-.6346 .1833 0 -.9714 0 0)"${ex}/>`;
-const gearKept = {}; let gearCam = ''; // obrazy trzymane w pamięci, żeby talerze nie mrugały przy każdym stuknięciu; ostatni kadr
+const gearKept = {}; let g3At = []; // obrazy trzymane w pamięci, żeby talerze nie mrugały przy każdym stuknięciu; ostatni kadr
 function gearWarm(re) { // re = które obrazy; gryf i pas rozpakowane od razu, reszta tylko pobrana (jest ich dużo)
   if (typeof Image !== 'function' || !gearBlob) return;
   for (const k of Object.keys(GEAR_IMG)) if (re.test(k) && !gearKept[k]) { const i = gearKept[k] = new Image(); i.src = gearUrl(k); if (/^(bar|clamp|ch|h|[sbcr]\d|r)/.test(k) && i.decode) i.decode().catch(() => {}); }
@@ -1380,14 +1415,16 @@ function barbellSvg(plates, keep = 0, label = 'Na każdą stronę', o = {}) {
   // kadr: cała tuleja, talerze i kawałek gryfu z lewej; przy małych talerzach bliżej
   const left = Math.max(0.05, ...it.map((m) => m.r * 0.66 + 0.02 - m.x * 0.77)) * GEAR_U + 34, right = sl * GX[0] + 9, up = R * 0.99 * GEAR_U, h = up + Math.max(R * 0.99 * GEAR_U + x * GX[1], sl * GX[1] + 14, it.length ? 90 : 0) + 14;
   const z = Math.min(1.3, GEAR_W / (left + right), GEAR_H / h), ox = (GEAR_W - (left + right) * z) / 2 + left * z, oy = (GEAR_H - h * z) / 2 + up * z;
-  const cam = `translate(${n2(ox)}px, ${n2(oy)}px) scale(${n2(z * 100) / 100})`, from = keep || o.clampGo ? gearCam || cam : cam; gearCam = cam;
+  const cam = `translate(${n2(ox)}px, ${n2(oy)}px) scale(${n2(z * 100) / 100})`, live = typeof document !== 'undefined' && document.querySelector('#sheet-root .overlay:not(.closing) .bar3d:not(.belt3d) .g3-cam'), now = Date.now(), ds = live ? 0 : 220;
+  const from = live && (keep || o.clampGo) ? getComputedStyle(live).transform : cam;
   const slide = (x0, far) => `--gx:${n2((far - x0) * GX[0])}px;--gy:${n2((far - x0) * GX[1])}px`;
   // tuleja przed częścią: zaczyna się w miejscu x0 i jedzie razem z nią, a sama stoi (ruch wycięcia i obrazu się znoszą)
   const front = (x0) => `<g clip-path="url(#g3-sl)"><g transform="${gearAt(ext - x0)}"><g class="g3-back">${gearImg('bar')}</g></g></g>`;
   const A = [0.9536 * GEAR_SR, -0.3011 * GEAR_SR].map((v) => v * GEAR_U), px = -0.6346 * A[1], py = -0.9714 * A[0] + 0.1833 * A[1], far = 3;
   let g = `<g mask="url(#g3-fade)">${gearImg('bar')}</g>`;
   for (const [k, m] of it.entries()) {
-    const go = k >= keep, d = go ? Math.round(240 * (1 - Math.pow(0.78, k - keep))) : 0, pr = it[k - 1];
+    if (k >= keep) g3At[k] = now + ds + Math.round(240 * (1 - Math.pow(0.78, k - keep)));
+    const go = k >= keep || g3At[k] + 320 > now, d = go ? Math.round(g3At[k] - now - ds) : 0, pr = it[k - 1]; // szybkie stuknięcia: talerz w locie leci dalej (ujemne opóźnienie)
     if (pr) g += `<g class="g3-sh${go ? ' go' : ''}" style="--d:${d}ms" transform="${gearAt(pr.f)}"><g clip-path="url(#g3-f${k - 1})"><g transform="${gearAt(m.f - pr.f - (m.f - m.x) * 2)}">${gearCirc(m.r + 0.026, ` fill="url(#g3-s${k})"`, 5)}</g></g></g>`;
     g += `<g transform="${gearAt(m.x)}"><g class="pl ${go ? 'go' : 'stay'}" style="--d:${d}ms;${slide(m.x, sl + 0.16)}"${o.tap ? ` data-a="plOff" data-k="${k}" role="button" aria-label="Zdejmij ${fmt(m.p, 2)} kg"` : ''}>${gearImg(m.k)}<g transform="${gearAt(m.f - m.x)}">${front(m.f)}${gearCirc(m.r, ' fill="transparent"')}</g></g></g>`;
   }
@@ -1405,6 +1442,15 @@ function barbellSvg(plates, keep = 0, label = 'Na każdą stronę', o = {}) {
     ${it.map((m, k) => { const q = m.r + 0.026; return `<clipPath id="g3-f${k}">${gearCirc(m.r - 0.001)}</clipPath><radialGradient id="g3-s${k}"><stop offset="${n2((m.r - 0.012) / q)}" stop-color="#000" stop-opacity=".5"/><stop offset="${n2((m.r + 0.006) / q)}" stop-color="#000" stop-opacity=".26"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>`; }).join('')}</defs>`;
   const floor = `<ellipse cx="${n2((x / 2) * GX[0])}" cy="${n2(R * 0.985 * GEAR_U + (x / 2) * GX[1])}" rx="${n2((R * 0.72 + x * 0.4) * GEAR_U)}" ry="${n2(5 + R * 32)}" fill="url(#g3-floor)"${R > 0.1 ? '' : ' opacity=".5"'}/>`;
   return `<svg class="plate-fan bar3d" viewBox="0 0 ${GEAR_W} ${GEAR_H}" role="img" aria-label="${label}: ${plates.map((p) => fmt(p, 2)).join(', ') || 'brak talerzy'}${plates.length ? ' kg' : ''}">${defs}<g class="g3-cam" style="--c0:${from};--c1:${cam}">${floor}<g class="g3-flex${it.length > keep ? ' hit' : ''}" style="--d:${L}ms">${g}</g></g></svg>`;
+}
+// Kilogramy zmieniają się w chwili, gdy talerz dobija do reszty.
+let kgRollT = 0;
+function kgLine(s, now) {
+  const was = s.kgShown || now;
+  s.kgShown = was;
+  clearTimeout(kgRollT);
+  if (was !== now) kgRollT = setTimeout(() => { const e = $('#sheet-root .kg-n'); if (sheet !== s || !e) return; s.kgShown = now; rollText(e, now); }, reduceMotion() ? 0 : 230);
+  return `<p class="plates-kg"><span class="kg-n" data-t="${esc(was)}">${[...was].map((c) => `<span class="rd"><i>${esc(c)}</i></span>`).join('')}</span> kg</p>`;
 }
 // Talerz na stojaku: ten sam obraz co na gryfie; małe trochę powiększone, żeby 0,25 kg nie było kropką.
 const rackPlate3D = (p, bump) => { const k = gearKey(p, bump), n = k + Math.round(p * 100), [, , w, h] = GEAR_IMG[n], s = (h + (598 - h) * 0.42) / 598;
@@ -1514,32 +1560,151 @@ const curW = () => { const v = cur(); return v.view === 'edit' ? v.draft : S.act
 const persist = () => { if (cur().view !== 'edit') save(); };
 let navAnim = 'tab'; // v2.0: rodzaj przejścia przy najbliższym rysowaniu (pierwsze wejście = jak zmiana karty)
 let flyFrom = null; // v2.3.0: stuknięta nazwa, która przeleci w tytuł następnego ekranu
-// 2.7.0: kafelek rośnie w ekran — stuknięta karta (Profil, Waga, Jedzenie) powiększa się do pełnego ekranu i przenika w nowy widok
-let growEl = null;
-document.addEventListener('click', (e) => { growEl = e.target.closest ? e.target.closest('#main .pcard, #main .b3-stat') : null; }, true);
-function growCard(el) {
-  const r = el.getBoundingClientRect(), fx = document.createElement('div'), cs = getComputedStyle(el);
-  fx.className = 'grow-fx card-fx'; fx.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(fx);
-  const a = { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: cs.borderRadius || '16px', opacity: 1 };
-  const b = { left: '0px', top: '0px', width: innerWidth + 'px', height: innerHeight + 'px', borderRadius: '0px' };
-  fx.animate([{ ...a, offset: 0 }, { ...b, opacity: 1, offset: 0.55 }, { ...b, opacity: 0, offset: 1 }], { duration: 560, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' }).finished.then(() => fx.remove(), () => fx.remove());
-  setTimeout(() => fx.remove(), 1000);
+
+let tapRow = null; // wiersz, w który wszedłem — zostaje podświetlony, a po powrocie gaśnie (jak w iOS)
+document.addEventListener('click', (e) => {
+  tapRow = e.target.closest ? e.target.closest('#main .list-row') : null;
+}, true);
+
+// ---------- 3.0.0 (BUILD 25): przejścia ekranów ----------
+// Dwa ekrany naraz, jak w iOS: stary cofa się pod spodem i ciemnieje, nowy wjeżdża na wierzch pełną płytą; wstecz = ta sama droga z powrotem.
+// Ruch liczy przeglądarka (WAAPI: transform, opacity, clip-path), więc rysowanie nowego ekranu go nie przycina. Nowy ekran działa pod palcem od razu.
+const springCss = (resp, ms) => { // sprężyna bez przestrzału jako krzywa CSS
+  const w = (2 * Math.PI) / resp, a = [];
+  for (let i = 0; i <= 32; i++) { const t = (ms / 1000) * (i / 32); a.push(i === 32 ? 1 : +(1 - (1 + w * t) * Math.exp(-w * t)).toFixed(4)); }
+  const l = `linear(${a.join(', ')})`;
+  return window.CSS && CSS.supports && CSS.supports('transition-timing-function', l) ? l : 'cubic-bezier(.32,.72,0,1)';
+};
+const NAV_T = 480, NAV_E = springCss(0.36, NAV_T);
+let navFx = null; // trwające przejście: { kind, end() }
+const fxDiv = (cls) => { const d = document.createElement('div'); d.className = cls; d.setAttribute('aria-hidden', 'true'); return d; };
+const screenH = () => Math.max(window.innerHeight, $('#dock') ? $('#dock').offsetHeight : 0);
+const shiftX = (el) => { const t = getComputedStyle(el).transform; return t && t !== 'none' ? new DOMMatrix(t).m41 : 0; };
+function fxRun(kind, layers, list, ms = NAV_T) {
+  const html = document.documentElement;
+  html.classList.add('nav-fx');
+  layers.forEach((l) => { l.style.height = screenH() + 'px'; });
+  const anims = list.map(([el, kf, o]) => el.animate(kf, { duration: ms, easing: NAV_E, fill: 'both', ...o }));
+  let zap = 0;
+  const fx = { kind, end() {
+    if (navFx !== fx) return;
+    navFx = null; clearTimeout(zap);
+    layers.forEach((l) => l.remove());
+    anims.forEach((a) => a.cancel());
+    html.classList.remove('nav-fx');
+  } };
+  navFx = fx;
+  zap = setTimeout(fx.end, ms + 300); // zapas, gdy animacje stoją (aplikacja w tle)
+  anims[0].finished.then(fx.end, () => {});
+  return fx;
+}
+// Obecny ekran przenoszę na osobną warstwę (prawdziwe elementy, nie kopia), a puste #nav i #main dostają nowy.
+function takeScreen() {
+  behindOff();
+  const y = window.scrollY, head = $('#nav'), main = $('#main'), lay = fxDiv('nav-lay'), page = document.createElement('div');
+  const side = [...main.querySelectorAll('.p-years, .ex-strip, .seg.wide')].filter((e) => e.scrollLeft).map((e) => [e, e.scrollLeft]);
+  // sylwetka 3D: płótno zaraz przejdzie do nowego ekranu, na warstwie zostaje jego ostatnia klatka
+  const gl = main.querySelector('.b3-canvas');
+  if (gl && gl.width && typeof Body3D !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.className = 'b3-canvas'; c.width = gl.width; c.height = gl.height;
+    Body3D.redraw(); c.getContext('2d').drawImage(gl, 0, 0);
+    gl.replaceWith(c);
+  }
+  const n = head.cloneNode(false), m = main.cloneNode(false);
+  n.append(...head.childNodes); m.append(...main.childNodes);
+  n.removeAttribute('id'); m.removeAttribute('id');
+  n.classList.remove('enter'); m.className = 'main';
+  m.style.paddingBottom = getComputedStyle(main).paddingBottom;
+  page.className = 'bu-page';
+  page.append(n, m);
+  lay.append(page, fxDiv('nav-dim'));
+  lay.inert = true;
+  document.body.appendChild(lay);
+  page.scrollTop = y; // prawdziwe przewinięcie: przyklejony nagłówek i kalendarz zostają na swoich miejscach
+  side.forEach(([e, x]) => { e.scrollLeft = x; });
+  return lay;
+}
+// Głębiej: nowy ekran z prawej, stary 30% w lewo.
+function fxPush(old, name) { // name: leci nazwa — reszta starego ekranu od razu schodzi w cień, żeby napisy się nie mieszały
+  const W = window.innerWidth, plate = fxDiv('nav-plate'), kf = [{ transform: `translateX(${W}px)` }, { transform: 'none' }];
+  document.body.appendChild(plate);
+  fxRun('push', [old, plate], [[$('#main'), kf], [$('#nav'), kf], [plate, kf],
+    [old.firstChild, [{ transform: 'none' }, { transform: `translateX(${-0.3 * W}px)` }]], [old.lastChild, [{ opacity: 0 }, { opacity: name ? 0.88 : 0.5 }], name ? { duration: 150, easing: 'ease-out' } : {}]]);
+}
+// Wstecz: stary ekran zjeżdża w prawo z miejsca, w którym jest (x0 — przerwane wejście), spod niego wraca poprzedni.
+function fxPop(old, x0) {
+  const W = window.innerWidth, veil = fxDiv('nav-veil'), k = 1 - x0 / W;
+  old.classList.add('over');
+  document.body.appendChild(veil);
+  const kf = [{ transform: `translateX(${-0.3 * W * k}px)` }, { transform: 'none' }];
+  fxRun('pop', [old, veil], [[$('#main'), kf], [$('#nav'), kf], [old, [{ transform: `translateX(${x0}px)` }, { transform: `translateX(${W}px)` }]], [veil, [{ opacity: 0.5 * k }, { opacity: 0 }]]]);
+}
+// Przycisk startu → trening: jego prostokąt rośnie do całego ekranu. Kafelki na stronie wjeżdżają zwyczajnie, rozrastanie zostaje w natywnej (Greg, 2026-12-23).
+function boxOf(el) {
+  const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+  return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, rad: Math.min(parseFloat(cs.borderTopLeftRadius) || 16, r.height / 2), bg: `linear-gradient(${cs.backgroundColor}, ${cs.backgroundColor}), var(--bg-elevated)`, el: el.cloneNode(true) };
+}
+function boxCard(b) { // kopia kafelka w tym samym miejscu — gaśnie (otwieranie) albo wraca (zamykanie)
+  const w = fxDiv('nav-card');
+  Object.assign(w.style, { left: b.l + 'px', top: b.t + 'px', width: b.w + 'px', height: b.h + 'px' });
+  b.el.classList.remove('press'); b.el.style.margin = '0'; b.el.style.height = '100%'; b.el.style.width = '100%';
+  w.appendChild(b.el);
+  return w;
+}
+const clipAt = (b, top, h) => `inset(${b.t - top}px ${window.innerWidth - b.r}px ${top + h - b.b}px ${b.l}px round ${b.rad}px)`; // kafelek w układzie elementu o górze top i wysokości h
+const clipAll = (top, h) => { const H = screenH(); return `inset(${-top}px 0px ${top + h - H}px 0px round 0px)`; };
+function fxOpen(old, b, quick) { // quick: limonkowy przycisk gaśnie, zanim zdąży zalać ekran
+  const plate = fxDiv('nav-plate'), tint = fxDiv('nav-tint'), card = boxCard(b), H = screenH();
+  tint.style.background = b.bg;
+  plate.append(tint, card);
+  document.body.appendChild(plate);
+  const list = [];
+  for (const el of [$('#main'), $('#nav')]) {
+    const top = el.getBoundingClientRect().top, h = el.offsetHeight;
+    list.push([el, [{ clipPath: clipAt(b, top, h) }, { clipPath: clipAll(top, h) }]], [el, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 90, easing: 'ease-out' }]);
+  }
+  list.push([plate, [{ clipPath: clipAt(b, 0, H) }, { clipPath: clipAll(0, H) }]],
+    [tint, [{ opacity: 1 }, { opacity: 0 }], quick ? { duration: 170, easing: 'ease-out' } : { duration: 300, delay: 90, easing: 'ease-in-out' }],
+    [card, [{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: 'ease-out' }],
+    [old.lastChild, [{ opacity: 0 }, { opacity: 0.5 }]]);
+  fxRun('open', [old, plate], list);
 }
 function push(v) {
-  const src = reduceMotion() ? null : flyFrom, g = !reduceMotion() && growEl && growEl.isConnected ? growEl : null;
-  flyFrom = null; growEl = null;
+  const calm = reduceMotion(), src = calm ? null : flyFrom;
+  flyFrom = null;
+  if (navFx) navFx.end();
   snapScreen(); // v2.3.0: obraz obecnego ekranu — widać go pod spodem przy przesuwaniu wstecz
-  if (g) growCard(g);
   v.fromY = window.scrollY; // wstecz wraca w to samo miejsce listy
-  nav.stacks[nav.tab].push(v); navAnim = g ? 'grow' : src ? 'fly' : 'push'; render(true);
-  if (src) flyTitle(src);
+  if (tapRow && tapRow.isConnected && !calm) { v.row = [...document.querySelectorAll('#main .list-row')].indexOf(tapRow); tapRow.classList.add('lit'); }
+  tapRow = null;
+  const old = calm ? null : takeScreen();
+  nav.stacks[nav.tab].push(v); navAnim = 'push'; render(true);
+  const fly = src && flyTitle(src); // pomiar, zanim ekran ruszy
+  if (old) fxPush(old, !!fly);
+  if (fly) fly();
+}
+// Karta: treść wchodzi z tej strony, w którą jedzie kapsuła, i stoi tam, gdzie była przewinięta.
+const tabY = {};
+function goTab(t, top) {
+  if (navFx) navFx.end();
+  const T = Object.keys(TABNAMES);
+  if (nav.tab !== t) { tabY[nav.tab] = window.scrollY; document.documentElement.style.setProperty('--dir', T.indexOf(t) > T.indexOf(nav.tab) ? 1 : -1); }
+  nav.tab = t; navAnim = 'tab';
+  render(true);
+  if (!top && tabY[t] > 0) { window.scrollTo(0, tabY[t]); scLastY = window.scrollY; scrollFx(); }
 }
 // how === 'swipe': ekran już odjechał za palcem — bez drugiej animacji
 function back(how) {
+  const anim = how !== 'swipe' && !reduceMotion(), x0 = navFx && navFx.kind === 'push' ? Math.max(0, shiftX($('#main'))) : 0;
+  if (navFx) navFx.end();
+  const old = anim ? takeScreen() : null;
   const v = nav.stacks[nav.tab].pop();
   navAnim = how === 'swipe' ? 'swipe' : 'pop'; render(true);
   if (v && v.fromY > 0) { window.scrollTo(0, v.fromY); scLastY = window.scrollY; scrollFx(); }
+  const row = v && v.row >= 0 && !reduceMotion() ? document.querySelectorAll('#main .list-row')[v.row] : null;
+  if (row) { row.classList.add('was'); setTimeout(() => row.classList.remove('was'), 800); }
+  if (old) fxPop(old, x0);
 }
 // Edycja treningu żyje tylko w stosie ekranów — wyjście z niej ze zmianami najpierw pyta.
 const editDirty = (st) => st.some((v) => v.view === 'edit' && v.was && v.was !== JSON.stringify(v.draft));
@@ -1565,14 +1730,16 @@ function render(scrollTop = false) {
   navAnim = '';
   const moving = !!anim && anim !== 'swipe';
   // 2.7.0: kaskada kart tylko przy pierwszym wejściu na kartę w tej sesji, potem samo przenikanie
-  const again = anim === 'tab' && seenTabs.has(nav.tab);
+  // BUILD 25: liczniki, wykresy i słupki ożywają tylko przy pierwszym wejściu; ekran, na który wracam, stoi tak, jak go zostawiłem
+  const first = moving && anim !== 'pop' && !(anim === 'tab' && seenTabs.has(nav.tab));
   if (anim === 'tab' || !seenTabs.size) seenTabs.add(nav.tab);
-  m.className = 'main' + (moving ? ' enter ' + anim + (again ? ' again' : '') : ''); // v2.0: ruch tylko zaraz po przejściu — zwykłe odświeżenie nic nie powtarza
-  $('#nav').classList.toggle('enter', moving);
+  m.className = 'main' + (moving ? (first ? ' enter ' : ' calm ') + anim : ''); // v2.0: ruch tylko zaraz po przejściu — zwykłe odświeżenie nic nie powtarza
+  $('#nav').classList.toggle('enter', anim === 'tab' || (moving && reduceMotion())); // głębiej i wstecz pasek jedzie razem z ekranem
   $('#nav').classList.toggle('bare', bare); // v2.0.13: Ciało; v2.0.15–17: wszystkie karty z dużym tytułem
   segApply(m, prevSeg);
-  drawCharts(m, moving); // v2.0.2: wykres rysuje się, gdy pojawi się na ekranie
-  if (moving) motionIn(m, anim === 'fly' || anim === 'grow' ? 'push' : anim);
+  if (anim && !first) m.querySelectorAll('svg.chart').forEach((c) => drawnCharts.add(chartKey(c)));
+  drawCharts(m, first); // v2.0.2: wykres rysuje się, gdy pojawi się na ekranie
+  if (first) motionIn(m, anim);
   miniBar(); // 2.7.0: przed dopasowaniem Ciała — sylwetka mieści się nad mini-paskiem
   if (out.after) out.after(); // np. wstawienie sylwetki 3D
   if (typeof musFill === 'function') { musFill(); btFill(); }
@@ -1585,7 +1752,8 @@ function render(scrollTop = false) {
   autosize();
   hapTaps();
   fixDock();
-  if (scrollTop) window.scrollTo(0, 0);
+  document.body.classList.toggle('training', nav.tab === 'workout' && !!S.active); // miejsce na pasek przerwy jest stałe — strona nie skacze, gdy znika
+  if (scrollTop) { window.scrollTo(0, 0); behindFit(); }
   if (scrollTop) scLastY = 0;
   scrollFx();
   tabPill();
@@ -1685,18 +1853,22 @@ function tabPill() {
 }
 addEventListener('resize', () => { const p = $('#tabbar .tab-pill'); if (p) { p.classList.add('still'); tabPill(); requestAnimationFrame(() => p.classList.remove('still')); } });
 // Cyfry jak licznik mechaniczny: zmieniona cyfra wjeżdża od dołu (ta sama długość tekstu), inaczej zwykła podmiana
+// BUILD 25: jak bęben licznika — stara cyfra wyjeżdża, nowa wjeżdża z tej samej strony; rosnąca liczba kręci się w górę, malejąca w dół.
+const rollVal = (x) => parseFloat(x.replace(/[^\d,]/g, '').replace(',', '.')) || 0;
 function rollText(el, t) {
   const old = el.dataset.t || '';
   if (old === t) return;
   el.dataset.t = t;
-  if (old.length !== t.length || el.children.length !== t.length) { el.innerHTML = [...t].map((c) => `<span class="rd">${esc(c)}</span>`).join(''); return; }
+  if (el.children.length !== t.length || !el.firstElementChild.firstElementChild) el.innerHTML = [...t].map((c) => `<span class="rd"><i>${esc(c)}</i></span>`).join('');
+  const int = (x) => x.split(',')[0].length, off = int(old) - int(t), dir = rollVal(t) < rollVal(old) ? -1 : 1, go = [];
   [...t].forEach((c, i) => {
-    if (c === old[i]) return;
-    const s = el.children[i];
-    s.textContent = c;
-    if (reduceMotion() || !/\d/.test(c)) return;
-    s.classList.remove('roll'); void s.offsetWidth; s.classList.add('roll');
+    const was = old[i + off] || '', s = el.children[i];
+    s.firstChild.textContent = c;
+    if (c === was || !old || reduceMotion() || !/\d/.test(c)) return;
+    s.dataset.o = /\d/.test(was) ? was : ''; s.style.setProperty('--ry', dir);
+    s.classList.remove('roll'); go.push(s);
   });
+  if (go.length) { void el.offsetWidth; go.forEach((s) => s.classList.add('roll')); }
 }
 // Mini-pasek trwającego treningu nad paskiem kart (poza kartą Trening, gdy nie ma paska przerwy)
 function miniBar() {
@@ -1719,25 +1891,26 @@ function miniBar() {
   const s2 = el.querySelector('.mb-s');
   if (s2.textContent !== st) s2.textContent = st;
 }
-// Poświata od miejsca dotyku (karty, przyciski); główny przycisk lekko pęcznieje — CSS .press
-const PRESS_SEL = '.btn, .pcard, .b3-stat, .tile, .list-row, .row-btn, .ms-card, .week-card, .chip, .minibar';
-let pressEl = null, pressT = 0;
+// Naciśnięcie (BUILD 25): wszystko ugina się pod palcem o tę samą głębokość (ok. 4 px z każdej strony) i wraca bez sprężynowania.
+// Limonka ciemnieje, ciemne powierzchnie jaśnieją, wiersz listy podświetla się w miejscu. W treści, którą się przewija, 60 ms zwłoki — przewijanie niczego nie zapala.
+const PRESS_SEL = '.btn, .pcard, .b3-stat, .list-row, .row-btn, .ms-card, .week-card, .chip, .minibar';
+let pressEl = null, pressT = 0, pressWait = 0;
 function unpress(now) {
   if (!pressEl) return;
   const el = pressEl;
   pressEl = null;
-  clearTimeout(pressT);
-  if (now) el.classList.remove('press'); else pressT = setTimeout(() => el.classList.remove('press'), 110);
+  clearTimeout(pressT); clearTimeout(pressWait);
+  if (now) { el.classList.remove('press'); return; }
+  el.classList.add('press'); // krótkie stuknięcie też ma być widać
+  pressT = setTimeout(() => el.classList.remove('press'), 110);
 }
 document.addEventListener('pointerdown', (e) => {
   unpress(true);
   const el = e.target.closest && e.target.closest(PRESS_SEL);
-  if (!el || el.disabled) return;
-  const r = el.getBoundingClientRect();
-  el.style.setProperty('--gx', Math.round(e.clientX - r.left) + 'px');
-  el.style.setProperty('--gy', Math.round(e.clientY - r.top) + 'px');
-  el.classList.add('press');
+  if (!el || el.disabled || !(el.dataset.a || el.href)) return;
+  el.style.setProperty('--ps', Math.max(0.94, 1 - 8 / el.offsetWidth).toFixed(4));
   pressEl = el;
+  if (el.matches('.btn, .row-btn, .chip, .minibar')) el.classList.add('press'); else pressWait = setTimeout(() => el.classList.add('press'), 60);
 }, { passive: true });
 document.addEventListener('pointerup', () => unpress(), { passive: true });
 document.addEventListener('pointercancel', () => unpress(true), { passive: true });
@@ -2314,7 +2487,7 @@ function rirOn(it, w) {
   return it.sets.some((s) => s.rir != null) || (prevSets(it.exId, w) || []).some((s) => s.rir != null);
 }
 function itemCard(w, it, i, mode = 'active') {
-  const e = exById(it.exId), T = TYPES[e.type], run = RUNLIKE[e.type], rir = rirOn(it, w);
+  const e = exById(it.exId), T = TYPES[e.type], run = DUO[e.type], rir = rirOn(it, w);
   const prev = prevSets(it.exId, w);
   const trophies = workoutPRs(w, it.exId, e.type, mode === 'active');
   const firstSup = it.sup && !(w.items[i - 1] && w.items[i - 1].sup === it.sup);
@@ -2327,13 +2500,13 @@ function itemCard(w, it, i, mode = 'active') {
     const d = `data-i="${i}" data-j="${j}"`;
     return `<div class="sw" ${d}><button class="sw-del" data-a="swDel" ${d} tabindex="-1" aria-hidden="true"><span>Usuń</span></button><div class="${cls}" ${d}>
       <button class="setno" data-a="setMenu" ${d} aria-label="Seria ${lab}${s.warm ? ', rozgrzewkowa' : ''} — opcje">${lab}</button>
-      <span class="prev">${!p ? '—' : run ? [p.d > 0 ? fmtDist(p.d) : '', p.t > 0 ? fmtTime(p.t) : ''].filter(Boolean).map(esc).join('<br>') : esc(setShort(p, e.type)).split(' · ').join('<br>')}</span>
-      ${run ? (e.type === 'swim' ? `<input class="sin" data-f="sm" ${d} inputmode="decimal" autocomplete="off" value="${s.d != null ? s.d : ''}" placeholder="${ph && ph.d != null ? ph.d : ''}" aria-label="Dystans w metrach, seria ${lab}">`
+      <span class="prev">${!p ? '—' : run ? [e.type === 'floors' ? (p.r > 0 ? fmt(p.r, 0) : '') : p.d > 0 ? fmtDist(p.d) : '', p.t > 0 ? fmtTime(p.t) : ''].filter(Boolean).map(esc).join('<br>') : esc(setShort(p, e.type)).split(' · ').join('<br>')}</span>
+      ${run ? (e.type === 'floors' ? `<input class="sin" data-f="r" ${d} inputmode="numeric" autocomplete="off" value="${s.r != null ? s.r : ''}" placeholder="${ph && ph.r != null ? ph.r : ''}" aria-label="Piętra, seria ${lab}">` : e.type === 'swim' ? `<input class="sin" data-f="sm" ${d} inputmode="decimal" autocomplete="off" value="${s.d != null ? s.d : ''}" placeholder="${ph && ph.d != null ? ph.d : ''}" aria-label="Dystans w metrach, seria ${lab}">`
       : `<input class="sin" data-f="km" ${d} inputmode="decimal" autocomplete="off" value="${kmIn(s.d)}" placeholder="${ph && ph.d != null ? esc(kmIn(ph.d)) : ''}" aria-label="Dystans w km, seria ${lab}">`)
     : `<span class="kgw" data-a="kgTap"><input class="sin" data-f="w" ${d} inputmode="decimal" autocomplete="off" value="${fmtIn(s.w)}" placeholder="${ph && ph.w != null ? esc(fmtIn(ph.w)) : ''}" aria-label="${T.cols[0]}, seria ${lab}"></span>`}
       <input class="sin" data-f="${T.in2 || T.f2}" ${d} inputmode="${T.f2 === 'r' ? 'numeric' : 'decimal'}" autocomplete="off" value="${esc(f2In(s, e.type))}" placeholder="${ph ? esc(f2In(ph, e.type)) : ''}" aria-label="${run ? 'Czas (minuty albo min:s)' : T.cols[1]}, seria ${lab}">
       ${rir ? `<input class="sin" data-f="rir" ${d} inputmode="numeric" autocomplete="off" value="${s.rir != null ? s.rir : ''}" placeholder="${p && p.rir != null ? p.rir : ''}" aria-label="RIR — powtórzenia w zapasie, seria ${lab}">` : ''}
-      <button class="check" data-a="check" ${d} aria-label="Seria ${lab} zrobiona" aria-pressed="${!!s.done}">✓${HAP_TAP}</button>
+      <button class="check" data-a="check" ${d} aria-label="Seria ${lab} zrobiona" aria-pressed="${!!s.done}"><span class="ck" aria-hidden="true">✓</span>${HAP_TAP}</button>
     </div></div>${run ? `<div class="pace-line" ${d}>${paceText(s, e.type)}</div>` : ''}${s.n != null ? `<input class="set-note" data-f="snote" ${d} value="${esc(s.n)}" placeholder="Notatka" autocomplete="off" aria-label="Notatka do serii ${lab}">` : ''}`;
   }).join('');
   const active = mode === 'active';
@@ -2361,15 +2534,15 @@ function itemCard(w, it, i, mode = 'active') {
   </section>`;
 }
 
-const paceText = (s, type) => { const p = paceOf(s); return p ? `Tempo ${fmtPace(p, type)}` : ''; };
+const paceText = (s, type) => { if (type === 'floors') { const v = fpm(s); return v ? `Tempo ${fmtVal(v, 'fpm')}` : ''; } const p = paceOf(s); return p ? `${PACE_W(type)} ${fmtPace(p, type)}` : ''; };
 function setsText(sets, type) {
   let n = 0;
   const note = (s) => (s.n ? ` <span class="sn">(${esc(s.n)})</span>` : '');
   const rir = (s) => (s.rir != null ? ` <span class="rir">RIR ${s.rir}</span>` : ''); // v1.12
-  const txt = (s) => esc(RUNLIKE[type] ? setLong(s, type) : setShort(s, type));
+  const txt = (s) => esc(DUO[type] ? setLong(s, type) : setShort(s, type));
   // v1.15.1: seria nie łamie się w środku („57,5 × ⏎ 2”, „RIR ⏎ 1”) — cała w jednym kawałku (bieg może się łamać: długi tekst).
   const one = (s) => (s.warm ? `<span class="w">R</span> ${txt(s)}` : `${++n}. ${txt(s)}`) + rir(s);
-  return sets.map((s) => (RUNLIKE[type] ? one(s) : `<span class="st">${one(s)}</span>`) + note(s)).join(' · ');
+  return sets.map((s) => (DUO[type] ? one(s) : `<span class="st">${one(s)}</span>`) + note(s)).join(' · ');
 }
 function exBlock(w, it, i) {
   const e = exById(it.exId);
@@ -2392,6 +2565,7 @@ function topSetCmp(type) {
   if (type === 'wr' || type === 'bw') return (a, b) => (a.w || 0) - (b.w || 0) || a.r - b.r;
   if (type === 'time') return (a, b) => a.t - b.t;
   if (type === 'dist') return (a, b) => a.d - b.d;
+  if (type === 'floors') return (a, b) => (a.r || 0) - (b.r || 0) || (a.t || 0) - (b.t || 0);
   if (RUNLIKE[type]) return (a, b) => (a.d || 0) - (b.d || 0) || (b.t || 0) - (a.t || 0);
   return null;
 }
@@ -2412,8 +2586,8 @@ function exSummaries() {
   return out;
 }
 function exSumText(e, x) {
-  const f = (s) => (RUNLIKE[e.type] ? (s.d > 0 ? fmtDist(s.d) : fmtTime(s.t)) : setShort(s, e.type));
-  const lab = RUNLIKE[e.type] || e.type === 'dist' ? 'Najdalej' : e.type === 'time' ? 'Najdłużej' : 'Rekord';
+  const f = (s) => (RUNLIKE[e.type] ? (s.d > 0 ? fmtDist(s.d) : fmtTime(s.t)) : e.type === 'floors' && s.r > 0 ? floorsN(s.r) : setShort(s, e.type));
+  const lab = e.type === 'floors' ? 'Najwięcej' : RUNLIKE[e.type] || e.type === 'dist' ? 'Najdalej' : e.type === 'time' ? 'Najdłużej' : 'Rekord';
   const last = f(x.last), best = f(x.best);
   return last === best ? `${lab} ${esc(best)}` : `Ostatnio ${esc(last)} · ${lab} ${esc(best)}`;
 }
@@ -2446,6 +2620,7 @@ function closeSheet() {
 let shownSheet = null, sheetCloseT = 0;
 // 2.4.0: ekran pod oknem cofa się jak karta (k: 1 = cofnięty, 0 = normalny); bez argumentu „płynnie” = pod palcem.
 let behindT = 0;
+const SHEET_T = 440, SHEET_E = springCss(0.32, SHEET_T), DOWN_T = 320, DOWN_E = springCss(0.25, DOWN_T); // otwarcie, zamknięcie
 function behind(on) {
   const h = document.documentElement, els = [$('#nav'), $('#main')];
   clearTimeout(behindT);
@@ -2457,11 +2632,36 @@ function behind(on) {
       h.style.setProperty('--st', st + 'px');
       h.classList.add('behind');
     }
-    els.forEach((el) => { el.style.transition = 'scale .36s var(--ease-drawer)'; el.style.scale = '0.93'; });
+    h.classList.remove('rising');
+    els.forEach((el) => { el.style.transition = `scale ${SHEET_T}ms ${SHEET_E}`; el.style.scale = '0.93'; });
   } else if (h.classList.contains('behind')) {
-    els.forEach((el) => { el.style.transition = 'scale .3s var(--ease-drawer)'; el.style.scale = '1'; });
-    behindT = setTimeout(() => { h.classList.remove('behind'); els.forEach((el) => { el.style.transition = el.style.scale = el.style.transformOrigin = ''; }); }, 320);
+    h.classList.add('rising'); // szare tło karty gaśnie razem z cieniem okna
+    els.forEach((el) => { el.style.transition = `scale ${DOWN_T}ms ${DOWN_E}`; el.style.scale = '1'; });
+    behindT = setTimeout(behindOff, DOWN_T + 20);
   }
+}
+// Okno, cień i strona pod spodem ruszają i stają razem; ruch zaczyna się tam, gdzie okno właśnie jest (zamknięte w trakcie wjazdu nie podskakuje).
+const dimOf = (ov) => { const m = getComputedStyle(ov).backgroundColor.match(/[\d.]+/g); return m && m.length > 3 ? +m[3] : m ? 1 : 0; };
+function sheetMove(ov, on, dim0 = 0, dim1 = 0.55) {
+  const sh = ov.querySelector('.sheet');
+  if (!sh || !sh.animate) return;
+  const H = sh.offsetHeight + (on ? 0 : 20), y = on ? H : new DOMMatrix(getComputedStyle(sh).transform).m42, a = on ? dim0 : dimOf(ov);
+  const o = { duration: on ? SHEET_T : DOWN_T, easing: on ? SHEET_E : DOWN_E, fill: on ? 'none' : 'forwards' };
+  [sh, ov].forEach((el) => el.getAnimations().forEach((x) => x.cancel()));
+  ov.classList.add('wa');
+  sh.animate([{ transform: `translateY(${y}px)` }, { transform: on ? 'none' : `translateY(${H}px)` }], o);
+  ov.animate([{ backgroundColor: `rgba(0, 0, 0, ${a})` }, { backgroundColor: `rgba(0, 0, 0, ${dim1})` }], o);
+}
+function behindFit() {
+  if (!document.documentElement.classList.contains('behind')) return;
+  const st = $('#sa-probe') ? $('#sa-probe').offsetHeight : 0;
+  [$('#nav'), $('#main')].forEach((el) => { const t = el.style.transition, sc = el.style.scale; el.style.transition = 'none'; el.style.scale = '1'; const y = el.getBoundingClientRect().top; el.style.transformOrigin = `50% ${st - y}px`; el.style.scale = sc; void el.offsetWidth; el.style.transition = t; });
+}
+function behindOff() { // nowy ekran wjeżdża, zanim karta zdąży wrócić (akcja z okna) — bez cofnięcia na siłę
+  const h = document.documentElement;
+  if (!h.classList.contains('behind')) return;
+  clearTimeout(behindT); h.classList.remove('behind', 'rising');
+  [$('#nav'), $('#main')].forEach((el) => { el.style.transition = el.style.scale = el.style.transformOrigin = ''; });
 }
 function behindSet(k) {
   if (!document.documentElement.classList.contains('behind')) return;
@@ -2492,7 +2692,10 @@ function renderSheet() {
   clearTimeout(sheetCloseT);
   if (!sheet) {
     shownSheet = null; document.body.style.overflow = ''; setInert(false); behind(false);
-    if (ov && !ov.classList.contains('closing')) { ov.classList.add('closing'); sheetCloseT = setTimeout(() => { if (!sheet) root.innerHTML = ''; }, 240); }
+    if (ov && !ov.classList.contains('closing')) {
+      if (!ov.classList.contains('pop') && !ov.classList.contains('dragged') && !reduceMotion()) sheetMove(ov, false, 0, 0);
+      ov.classList.add('closing'); sheetCloseT = setTimeout(() => { if (!sheet) root.innerHTML = ''; }, DOWN_T);
+    }
     else if (!ov) root.innerHTML = '';
     return;
   }
@@ -2501,14 +2704,25 @@ function renderSheet() {
   const again = shownSheet === sheet && ov && !ov.classList.contains('closing');
   const ob = again ? $('.sheet-body', ov) : null, top = ob ? ob.scrollTop : 0, prev = again ? segState(ov) : null;
   const pop = sheet.type === 'actions' && !!menuAt;
-  root.innerHTML = `<div class="overlay ${again ? 'still' : 'fresh'}${pop ? ' pop' : ''}">${SHEETS[sheet.type]()}</div>`;
+  const html = `<div class="overlay ${again ? 'still' : 'fresh'}${pop ? ' pop' : ''}">${SHEETS[sheet.type]()}</div>`;
+  // Jedno okno otwiera drugie: stare jeszcze zjeżdża, a cień nie mruga, tylko przechodzi na nowe
+  const ghost = !again && ov && !reduceMotion() && !ov.classList.contains('dragged') ? ov : null, dim0 = ghost ? dimOf(ghost) : 0;
+  root.innerHTML = html;
   shownSheet = sheet;
   const nv = root.firstElementChild;
+  if (ghost) {
+    root.append(ghost); ghost.inert = true;
+    if (!ghost.classList.contains('pop')) sheetMove(ghost, false, 0, 0);
+    ghost.getAnimations().forEach((x) => x.cancel());
+    ghost.classList.add('closing', 'ghost');
+    setTimeout(() => ghost.remove(), DOWN_T);
+  }
   segApply(nv, prev);
   if (pop) popPlace(nv);
   else if (sheet.type !== 'actions') behind(true); // pytanie nad oknem nie zmienia tego, co pod spodem
   if (top) { const nb = $('.sheet-body', nv); if (nb) nb.scrollTop = top; }
   if (!again) sheetIn(nv);
+  if (!again && !pop && !reduceMotion()) sheetMove(nv, true, dim0);
   if (typeof musFill === 'function') musFill();
   fitKeyboard(); // 2.2.3: klawiatura już otwarta (przerysowanie, kolejne okno) → od razu nad nią
 }
@@ -2528,19 +2742,15 @@ const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-
 const STAGGER = [0, 40, 75, 105, 130, 152, 170, 185, 197, 207]; // ms — odstępy maleją, całość < 0,25 s
 function motionIn(m, kind) {
   if (kind === 'tab') [...m.children].slice(0, STAGGER.length).forEach((el, i) => el.style.setProperty('--d', STAGGER[i] + 'ms'));
-  if (!reduceMotion()) m.querySelectorAll('.tile .v, .cu').forEach(countUp); // 2.7.0: też liczby kart Profilu i Ciała
+  if (!reduceMotion()) m.querySelectorAll('.tile .v, .cu').forEach((el) => countUp(el)); // 2.7.0: też liczby kart Profilu i Ciała
 }
-// v2.2.0 (Greg): „Rozpocznij trening” / „Start” rozrasta się w ekran treningu; ćwiczenia wchodzą po kolei (przejście 'tab').
-function growFrom(el) {
-  if (!el || !el.getBoundingClientRect || reduceMotion()) return;
-  const r = el.getBoundingClientRect(), fx = document.createElement('div');
-  fx.className = 'grow-fx';
-  document.body.appendChild(fx);
-  const W = innerWidth, H = innerHeight, cs = getComputedStyle(el);
-  const a = { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: cs.borderRadius || '14px', opacity: 1 };
-  const b = { left: '0px', top: '0px', width: W + 'px', height: H + 'px', borderRadius: '0px' };
-  fx.animate([{ ...a, offset: 0 }, { ...b, opacity: 0.85, offset: 0.62 }, { ...b, opacity: 0, offset: 1 }], { duration: 520, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' }).finished.then(() => fx.remove(), () => fx.remove());
-  setTimeout(() => fx.remove(), 900); // zapas, gdy animacje stoją (karta w tle)
+// v2.2.0 (Greg): „Rozpocznij trening” / „Start” rozrasta się w ekran treningu. BUILD 25: przycisk sam staje się ekranem (jak kafelek), bez zalewania limonką.
+function growFrom(el, draw) {
+  if (navFx) navFx.end();
+  if (!el || !el.isConnected || !el.getBoundingClientRect || el.closest('#sheet-root') || reduceMotion()) { navAnim = 'tab'; draw(); return; }
+  const b = boxOf(el), old = takeScreen();
+  navAnim = 'push'; draw();
+  fxOpen(old, b, el.matches('.btn-primary, .row-btn'));
 }
 function sheetIn(ov) {
   let t = 260, gap = 80;
@@ -2548,17 +2758,20 @@ function sheetIn(ov) {
     if (el.classList.contains('rec')) return;
     el.style.setProperty('--d', Math.round(t) + 'ms'); t += gap; gap = Math.max(34, gap * 0.82);
   });
-  if (ov.querySelector('.sum') && !reduceMotion()) ov.querySelectorAll('.tile .v').forEach(countUp);
+  if (ov.querySelector('.sum') && !reduceMotion()) { // liczby startują, gdy okno już stoi, i kończą razem z mięśniami
+    const go = () => ov.querySelectorAll('.tile .v').forEach((el) => countUp(el, 700));
+    if (sheet.hold) { ov.classList.add('hold'); ov.release = () => { ov.classList.remove('hold'); go(); }; } else setTimeout(go, 300);
+  }
 }
 // Liczby w kafelkach odliczają od zera (raz, przy wejściu na ekran).
 const NF = {};
-function countUp(el) {
+function countUp(el, fix) {
   const txt = el.textContent, mt = txt.match(/^(\d{1,3}(?:[\s\u00a0]\d{3})+|\d+)(?:,(\d+))?(\D*)$/);
   if (!mt) return;
   const dec = mt[2] ? mt[2].length : 0, to = parseFloat(mt[1].replace(/[\s\u00a0]/g, '') + (dec ? '.' + mt[2] : ''));
   if (!(to >= 2)) return;
   const f = NF[dec] || (NF[dec] = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
-  const t0 = performance.now(), dur = Math.min(900, 450 + to * 4), rest = mt[3];
+  const t0 = performance.now(), dur = fix || Math.min(900, 450 + to * 4), rest = mt[3];
   const step = (now) => {
     if (!el.isConnected) return;
     const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
@@ -2728,7 +2941,7 @@ const emptyChart = () => `<div class="empty-chart">${emptyIcon('chart', 'sm')}<p
 const BURST_C = ['#B5F23D', '#D7F88F', '#FFD60A', '#FFFFFF'];
 function burst(anchor, o = {}) {
   if (reduceMotion()) return;
-  const { n = 34, speed = 5, from = 8, life = 520, spread = 320 } = o;
+  const { n = 34, speed = 5, from = 8, life = 520, spread = 320, col = BURST_C } = o;
   const c = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
   c.className = 'burst'; c.setAttribute('aria-hidden', 'true');
   document.body.appendChild(c);
@@ -2747,7 +2960,7 @@ function burst(anchor, o = {}) {
   g.scale(dpr, dpr); g.lineCap = 'round';
   const ps = Array.from({ length: n }, (_, i) => {
     const a = Math.random() * Math.PI * 2, v = speed * (0.55 + Math.random() * 0.75);
-    return { born: (i / n) * spread, x: Math.cos(a) * from, y: Math.sin(a) * from, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 1.5 + Math.random() * 1.6, c: BURST_C[(Math.random() * BURST_C.length) | 0] };
+    return { born: (i / n) * spread, x: Math.cos(a) * from, y: Math.sin(a) * from, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 1.5 + Math.random() * 1.6, c: col[(Math.random() * col.length) | 0] };
   });
   const t0 = performance.now(), end = spread + life;
   let last = t0;
@@ -2756,13 +2969,6 @@ function burst(anchor, o = {}) {
     last = now;
     g.clearRect(0, 0, W, H);
     if (t >= end || !aim()) { c.remove(); return; }
-    // błysk w samym pucharze, dopóki lecą z niego iskry
-    const glow = Math.max(0, 1 - t / (spread + 160));
-    if (glow) {
-      const gr = g.createRadialGradient(ox, oy, 0, ox, oy, from * 2.2);
-      gr.addColorStop(0, `rgba(255, 244, 170, ${0.85 * glow})`); gr.addColorStop(1, 'rgba(255, 214, 10, 0)');
-      g.globalAlpha = 1; g.fillStyle = gr; g.beginPath(); g.arc(ox, oy, from * 2.2, 0, 6.3); g.fill();
-    }
     for (const p of ps) {
       const age = t - p.born;
       if (age < 0 || age > life) continue;
@@ -2783,7 +2989,7 @@ function prBurst(i, j) {
     if (!b) return null;
     const r = b.getBoundingClientRect();
     return { x: r.right, y: r.top + 2 };
-  }, { n: 30, speed: 5, from: 8 });
+  }, { n: 18, speed: 6, from: 7, life: 420, spread: 50, col: ['#FFD60A', '#FFE9A3', '#FFFFFF'] });
 }
 
 // ---------- v2.0.2: przesuń serię w lewo → Usuń (jak w Poczcie; z Cofnij) ----------
@@ -2810,13 +3016,53 @@ function swDelete(sw) {
   const done = () => (ds.sw ? rowDelete(ds) : delSet(+ds.i, +ds.j));
   if (swOpenEl === sw) swOpenEl = null;
   if (reduceMotion()) { done(); return; }
+  if (!ds.sw) { // seria: wiersz wyjeżdża, potem reszta karty zamyka lukę (razem z notatką i tempem)
+    sw.classList.add('show', 'full');
+    row.style.transition = 'transform .18s cubic-bezier(.4,0,1,1)';
+    row.style.transform = 'translateX(-102%)';
+    for (let n = sw.nextElementSibling; n && n.matches('.pace-line, .set-note'); n = n.nextElementSibling) n.classList.add('gone-x');
+    setTimeout(() => rowShift(+ds.i, +ds.j, false, done), 180);
+    return;
+  }
   sw.style.height = sw.offsetHeight + 'px';
   sw.classList.add('gone', 'show');
   row.style.transition = 'transform .22s cubic-bezier(.4,0,1,1)';
   row.style.transform = 'translateX(-100%)';
-  for (let n = sw.nextElementSibling; n && (n.classList.contains('pace-line') || n.classList.contains('set-note')); n = n.nextElementSibling) n.classList.add('gone-x');
   setTimeout(() => { sw.style.height = '0px'; }, 140);
   setTimeout(done, 330);
+}
+// BUILD 25: seria przybyła albo znikła — wszystko poniżej jedzie na nowe miejsce, a karta rośnie lub maleje razem z tym (zamiast skoku).
+const SHIFT_T = 360, SHIFT_E = springCss(0.3, SHIFT_T);
+function rowShift(i, j, add, change) {
+  const q = `#main .add-set[data-i="${i}"]`, a = document.querySelector(q);
+  if (reduceMotion() || !a || !a.animate) { change(); return; }
+  const y0 = a.getBoundingClientRect().top, s0 = window.scrollY;
+  change();
+  const b = document.querySelector(q), card = b && b.closest('.excard'), at = document.querySelector(`#main .sw[data-i="${i}"][data-j="${j}"]`);
+  if (!card || (add && !at)) return;
+  const o = { duration: SHIFT_T, easing: SHIFT_E }, c = s0 - window.scrollY, d = y0 - b.getBoundingClientRect().top + c, fresh = [], mv = [];
+  if (c) $('#main').animate([{ transform: `translateY(${-c}px)` }, { transform: 'none' }], o); // koniec strony: przeglądarka cofnęła przewinięcie
+  if (Math.abs(d) < 1) return;
+  let n = at;
+  if (add) { fresh.push(at); for (n = at.nextElementSibling; n && n.matches('.pace-line, .set-note'); n = n.nextElementSibling) fresh.push(n); }
+  for (; n; n = n.nextElementSibling) mv.push(n);
+  for (n = card.querySelector('.sets').nextElementSibling; n; n = n.nextElementSibling) mv.push(n);
+  for (n = card.nextElementSibling; n; n = n.nextElementSibling) mv.push(n);
+  const low = window.innerHeight + Math.abs(d) + 40;
+  mv.filter((x) => x.getBoundingClientRect().top < low).forEach((x) => x.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], o));
+  fresh.forEach((x) => x.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0)' }], o));
+  const cs = getComputedStyle(card), r = cs.borderTopLeftRadius;
+  card.animate(add ? [{ clipPath: `inset(-20px 0 ${-d}px round ${r})` }, { clipPath: `inset(-20px 0 0 round ${r})` }] : [{ boxShadow: `0 ${d}px ${cs.backgroundColor}` }, { boxShadow: `0 0 ${cs.backgroundColor}` }], o);
+}
+// Po ✓ następna seria nie może zostać pod paskiem przerwy — strona dosuwa się tylko o tyle, ile trzeba.
+function nextInView(row, wait) {
+  const L = [...document.querySelectorAll('#main .srow[data-j]')], nx = L.slice(L.indexOf(row) + 1).find((r) => !r.classList.contains('done')), bar = $('#rest');
+  if (!nx || !bar || !S.active || !S.active.rest) return;
+  setTimeout(() => {
+    if (!nx.isConnected || document.documentElement.classList.contains('kb-open')) return;
+    const over = nx.getBoundingClientRect().bottom + 12 - bar.getBoundingClientRect().top;
+    if (over > 0 && over < 220) window.scrollBy({ top: over, behavior: reduceMotion() ? 'auto' : 'smooth' });
+  }, wait);
 }
 function delSet(i, j) {
   const w = curW(), it = w && w.items[i];
@@ -2826,9 +3072,7 @@ function delSet(i, j) {
   undoFn = () => {
     if (curW() !== w) return;
     const k = Math.min(j, it.sets.length);
-    it.sets.splice(k, 0, gone); persist(); render();
-    const r = document.querySelector(`.srow[data-i="${i}"][data-j="${k}"]`);
-    if (r) r.classList.add('row-in');
+    rowShift(i, k, true, () => { it.sets.splice(k, 0, gone); persist(); render(); });
   };
   toast('Usunięto serię', { a: 'undo', label: 'Cofnij' });
 }
@@ -2931,12 +3175,13 @@ const SHEETS = {
     if (t === 'wr') body = `<div class="meas-grid">${f('w', 'Ciężar (kg)', g.w != null ? fmtIn(g.w) : null, 'np. 100')}${f('r', 'Powtórzenia', g.r || null, '1', 'numeric')}</div>`;
     else if (t === 'bw') body = `<div class="meas-grid">${f('r', 'Powtórzenia', g.r || null, 'np. 15', 'numeric')}${f('w', 'Dociążenie (kg)', g.w ? fmtIn(g.w) : null, '—')}</div>`;
     else if (t === 'time') body = f('t', 'Czas (m:ss)', g.t ? fmtTime(g.t) : null, 'np. 3:00');
+    else if (t === 'floors') body = f('r', 'Piętra', g.r || null, 'np. 50', 'numeric');
     else if (t === 'dist') body = f('d', 'Dystans (m)', g.d || null, 'np. 1000', 'numeric');
     else body = `<div class="seg" role="tablist">${goalDists(t).map(([k, l]) => `<button class="${sheet.k === k ? 'on' : ''}" role="tab" aria-selected="${sheet.k === k}" data-a="goalRun" data-k="${k}">${l}</button>`).join('')}</div>${f('t', 'Czas (m:ss)', g.t ? fmtTime(g.t) : null, 'np. 25:00')}`;
     const gm = goalMetric(e, { ...g, k: sheet.k, w: g.w || 0, r: g.r || 1, t: g.t || 1, d: g.d || 1 });
     const pts = series(e.id, [gm.k, '', gm.fn, gm.lo ? 'min' : 'max']);
     const best = pts.length ? pts.reduce((a, p) => (gm.lo ? Math.min(a, p.v) : Math.max(a, p.v)), gm.lo ? Infinity : -Infinity) : null;
-    const now = best == null ? '' : t === 'wr' ? `Teraz: szac. 1RM ${fmt(best, 1)} kg` : t === 'bw' ? `Teraz: ${fmt(best, 0)} powt.` : t === 'dist' ? `Teraz: ${fmtDist(best)}` : `Teraz: ${fmtTime(best)}`;
+    const now = best == null ? '' : t === 'wr' ? `Teraz: szac. 1RM ${fmt(best, 1)} kg` : t === 'bw' ? `Teraz: ${fmt(best, 0)} powt.` : t === 'floors' ? `Teraz: ${floorsN(best)}` : t === 'dist' ? `Teraz: ${fmtDist(best)}` : `Teraz: ${fmtTime(best)}`;
     return `<div class="sheet" role="dialog" aria-modal="true" aria-label="Cel"><div class="grabber"></div>
     <div class="sheet-head"><button class="nav-btn" data-a="closeSheet" style="justify-self:start">Anuluj</button><h2>Cel</h2><button class="nav-btn bold" data-a="goalSave" style="justify-self:end">Zapisz</button></div>
     <p class="subtitle" style="margin:0 4px 10px">${esc(e.name)}</p>${body}
@@ -3016,7 +3261,7 @@ const SHEETS = {
     if (!ok) b += '<div class="empty"><p>Najpierw wklej ekran z datą</p></div>';
     else {
       if (p.start) b += `<label class="field"><span>Start</span><input id="sv-dt" type="datetime-local" value="${localDT(p.start)}" max="${localDT(Date.now())}"></label>`;
-      b += `<div class="meas-grid">${f('sv-hr', 'Śr. tętno', p.hr || '')}${f('sv-hrx', 'Maks. tętno', p.hrx || '')}${p.start || p.t ? f('sv-t', 'Czas', p.t ? fmtTime(p.t) : '') : ''}${p.kind === 'run' || p.km ? f('sv-km', 'Dystans (km)', p.km ? fmtIn(p.km) : '', 'decimal') : ''}</div>`;
+      b += `<div class="meas-grid">${f('sv-hr', 'Śr. tętno', p.hr || '')}${f('sv-hrx', 'Maks. tętno', p.hrx || '')}${p.start || p.t ? f('sv-t', 'Czas', p.t ? fmtTime(p.t) : '') : ''}${RUNLIKE[p.kind] || p.km ? f('sv-km', 'Dystans (km)', p.km ? fmtIn(p.km) : '', 'decimal') : ''}</div>`;
       b += `<label class="field"><span>Trening</span><select id="sv-w">${ws.map(opt).join('')}${p.start ? `<option value="new"${s.def === 'new' ? ' selected' : ''}>Nowy trening</option>` : ''}</select></label>`;
     }
     return `<div class="sheet" role="dialog" aria-modal="true" aria-label="Strava"><div class="grabber"></div>
@@ -3049,7 +3294,7 @@ const SHEETS = {
     const keep = s.plKeep || 0, cg = !!s.clampGo; s.plKeep = 0; s.clampGo = 0; // v2.0.2: wspólne talerze zostają, reszta zjeżdża i wjeżdża
     if (isBwSheet(s)) {
       const band = s.bwm === 'band';
-      let b = `<p class="plates-kg">${kg ? (gearSign(s) < 0 ? '−' : '+') + fmt(kg, 2) : '—'} kg</p>`;
+      let b = kgLine(s, kg ? (gearSign(s) < 0 ? '−' : '+') + fmt(kg, 2) : '—');
       b += `<div class="seg" role="tablist" aria-label="${bwTitle(s)}">${[['belt', 'Pas'], ['band', 'Guma']].map(([k, l]) => `<button class="${(s.bwm || 'belt') === k ? 'on' : ''}" role="tab" aria-selected="${(s.bwm || 'belt') === k}" data-a="bwMode" data-v="${k}">${l}</button>`).join('')}</div>`;
       if (band) {
         const L = BANDS.map((x) => x[0]);
@@ -3062,7 +3307,7 @@ const SHEETS = {
       return gearWrap('Dociążenie', b + rackHtml(1, isBump(s.exId)) + gearNudgeHtml('2,5 kg', '2,5 kg'));
     }
     const title = now === 'stack' ? 'Szafa' : now === 'kb' ? 'Kettla' : mode ? (mode === 2 ? 'Hantle' : 'Hantel') : 'Talerze';
-    let b = `<p class="plates-kg">${kg ? fmt(kg, 2) : '—'} kg</p>`;
+    let b = kgLine(s, kg ? fmt(kg, 2) : '—');
     if (list.length > 1) b += `<div class="seg" role="tablist" aria-label="Sprzęt">${list.map((g) => `<button class="${g === now ? 'on' : ''}" role="tab" aria-selected="${g === now}" data-a="eqSet" data-v="${g === 'db1' ? 1 : g === 'db2' ? 2 : g === 'stack' ? 3 : g === 'kb' ? 4 : 0}">${LAB[g]}</button>`).join('')}</div>`;
     if (now === 'stack') {
       const step = stepOf(s.exId);
@@ -3131,7 +3376,7 @@ const SHEETS = {
 // ---------- Trening: operacje ----------
 function newItem(exId, w) {
   const prev = prevSets(exId, w);
-  const n0 = RUNLIKE[exById(exId).type] ? 1 : 3; // bieg zwykle jeden; interwały — dodaj odcinki
+  const n0 = DUO[exById(exId).type] ? 1 : 3; // bieg zwykle jeden; interwały — dodaj odcinki
   const sets = prev.length ? prev.map((s) => ({ w: null, warm: !!s.warm })) : Array.from({ length: n0 }, () => ({ w: null }));
   return { exId, note: null, sets };
 }
@@ -3535,7 +3780,7 @@ function parseStravaText(txt) {
     if (tl.length) r.title = tl.join(' ').slice(0, 80);
   }
   const head = dl.slice(0, 6).join(' ');
-  r.kind = /trening silowy/i.test(head) ? 'strength' : /plywanie|\bbasen|\bswim/i.test(head) ? 'swim' : /\bbieg|biezni|bieganie|Dystans/i.test(t) ? 'run' : 'other';
+  r.kind = /trening silowy/i.test(head) ? 'strength' : /\brower|kolars|\bjazda|\bride\b/i.test(head) ? 'ride' : /plywanie|\bbasen|\bswim/i.test(head) ? 'swim' : /\bbieg|biezni|bieganie|Dystans/i.test(t) ? 'run' : 'other';
   r.tread = /biezni/i.test(t);
   const k = dl.findIndex((l) => /^tetno$/i.test(l));
   r.axis = [];
@@ -3557,7 +3802,9 @@ async function hrCurve(b64, axis, avg) {
   const W = Math.min(im.naturalWidth, 600), H = Math.round(im.naturalHeight * W / im.naturalWidth);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, W, H);
-  const px = cx.getImageData(0, 0, W, H).data;
+  return hrCurveOf(cx.getImageData(0, 0, W, H).data, W, H, axis, avg);
+}
+function hrCurveOf(px, W, H, axis, avg) { // osobno, bo natywna podaje piksele sama
   const fill = (x, y) => { const i = (y * W + x) * 4, r = px[i], g = px[i + 1], b = px[i + 2]; return r > 170 && r - g > 50 && r - b > 50 && g > 60 && b > 60 && Math.abs(g - b) < 45; };
   const bright = (x, y) => { const i = (y * W + x) * 4; return px[i] > 140 && px[i + 1] > 140 && px[i + 2] > 140; };
   // dół wykresu = najniższy wiersz z najdłuższym ciągiem wypełnienia (pełna szerokość wykresu)
@@ -3644,7 +3891,7 @@ function stravaSave() {
     const start = val('sv-dt') ? new Date(val('sv-dt')).getTime() : p.start;
     if (!Number.isFinite(start) || start > Date.now()) { toast('Sprawdź start'); return; }
     w = { id: uid(), start, end: start + (blk.t || 3600) * 1000, note: '', items: [], src: 'Strava' };
-    if ((p.kind === 'run' || p.kind === 'swim') && (blk.km || blk.t)) w.items.push({ exId: p.kind === 'swim' ? 'swim' : p.tread ? 'treadmill' : 'outdoor-run', sets: [{ w: null, d: blk.km ? Math.round(blk.km * 1000) : null, t: blk.t || null }] });
+    if (RUNLIKE[p.kind] && (blk.km || blk.t)) w.items.push({ exId: p.kind === 'swim' ? 'swim' : p.kind === 'ride' ? 'bike' : p.tread ? 'treadmill' : 'outdoor-run', sets: [{ w: null, d: blk.km ? Math.round(blk.km * 1000) : null, t: blk.t || null }] });
     S.workouts.push(w);
   } else if (!(w = S.workouts.find((x) => x.id === tgt))) { toast('Wybierz trening'); return; }
   w.strava = Object.assign({}, w.strava, blk);
@@ -3933,7 +4180,7 @@ function foodSection(own) {
 const REST_DEFAULT = 90;
 const REST_OPTS = [45, 60, 90, 120, 150, 180, 240, 300];
 // Bieg i bieżnia: domyślnie bez timera (po biegu nie ma „następnej serii”); interwały — przerwa między odcinkami.
-const restDefault = (exId) => (RUNLIKE[exById(exId).type] && exId !== 'run-intervals' ? 0 : REST_DEFAULT);
+const restDefault = (exId) => (DUO[exById(exId).type] && exId !== 'run-intervals' ? 0 : REST_DEFAULT);
 const restSec = (exId) => (S.rest && exId in S.rest ? S.rest[exId] : restDefault(exId));
 function restLabel(s) {
   if (!s) return 'bez timera';
@@ -4020,7 +4267,7 @@ function restTick() {
   restRender(true);
   restDoneT = setTimeout(() => { restDoneT = null; restRender(); }, 6000);
 }
-let restOutT = 0;
+let restOutT = 0, restRoll = 0;
 function restEl() {
   const el = $('#rest');
   el.dataset.a = 'restOpen'; // 2.6.0 (Greg): stuknięcie w pasek (poza −15, +15, ✕) → trening, przewinięty do ćwiczenia z przerwą
@@ -4046,10 +4293,11 @@ function restRender(done = false, left = 0, r = null) {
   }
   if (el.classList.contains('hidden') || el.classList.contains('out')) { el.classList.remove('hidden', 'out'); pulse(el, 'in'); }
   el.classList.toggle('done', done);
-  const time = done ? '' : `${Math.floor(left / 60)}:${pad(left % 60)}`;
+  const time = done ? '✓' : `${Math.floor(left / 60)}:${pad(left % 60)}`;
   const head = done ? 'Koniec przerwy' : 'Przerwa', lab = done ? 'Czas na następną serię' : exById(r.exId).name;
   const t = $('.rest-time', el), h = $('.rest-k', el), l = $('.rest-lab', el), ring = $('.rest-ring', el);
-  if (t.textContent !== time) t.textContent = time;
+  if (!done && Date.now() < restRoll) { if (!t.dataset.t) t.dataset.t = t.textContent; rollText(t, time); } // −15 / +15: cyfry kręcą się, zwykłe odliczanie nie
+  else if (t.textContent !== time) { t.textContent = time; delete t.dataset.t; }
   if (h.textContent !== head) h.textContent = head;
   if (l.textContent !== lab) l.textContent = lab;
   h.setAttribute('aria-label', done ? 'Koniec przerwy' : `Przerwa: zostało ${left} s`);
@@ -4072,10 +4320,8 @@ const ACTIONS = {
   tab(d) {
     const same = nav.tab === d.tab;
     if (same && !nav.stacks[d.tab].length) { window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); return; } // v2.0: jak w iOS
-    if (same) { leaveEdit(nav.stacks[d.tab], () => { nav.stacks[d.tab] = []; navAnim = 'pop'; render(true); }); return; }
-    navAnim = 'tab';
-    nav.tab = d.tab;
-    render(true);
+    if (same) { leaveEdit(nav.stacks[d.tab], () => { nav.stacks[d.tab].splice(1); back(); }); return; }
+    goTab(d.tab);
     pulse($(`.tabbar button[data-tab="${d.tab}"]`), 'bump');
   },
   undo() { const f = undoFn; undoFn = null; $('#toast').classList.remove('show'); if (f) f(); },
@@ -4111,9 +4357,9 @@ const ACTIONS = {
   start(d, el) {
     if (S.active) return;
     S.active = { id: uid(), start: Date.now(), note: '', items: [] };
-    growFrom(el); save(); navAnim = 'tab'; render(true); // v1.12.1 (Greg): od razu ekran treningu — listę otwiera „Dodaj ćwiczenie”
+    save(); growFrom(el, () => render(true)); // v1.12.1 (Greg): od razu ekran treningu — listę otwiera „Dodaj ćwiczenie”
   },
-  repeat(d) {
+  repeat(d, el) {
     if (S.active) { toast('Najpierw zakończ bieżący trening'); return; }
     const src = S.workouts.find((w) => w.id === d.id);
     if (!src) return;
@@ -4121,8 +4367,7 @@ const ACTIONS = {
     w.items = src.items.map((it) => ({ exId: it.exId, sup: it.sup, lo: it.lo, hi: it.hi, note: null, sets: it.sets.map((s) => ({ w: null, warm: !!s.warm })) }));
     normSup(w);
     S.active = w; save();
-    nav.tab = 'workout'; nav.stacks.workout = [];
-    render(true);
+    growFrom(el, () => { nav.tab = 'workout'; nav.stacks.workout = []; render(true); });
   },
   addEx() { const w = curW(); openSheet({ type: 'picker', sel: [], q: '', fresh: w === S.active && !w.items.length }); }, // pusty trening → na górze ▶︎ dzień planu
   pickToggle(d) {
@@ -4136,7 +4381,7 @@ const ACTIONS = {
     if (!sheet.sel.length) { toast('Zaznacz ćwiczenia'); return; }
     if (sheet.target) { // v1.12: dodawanie do dnia planu
       const p = planById(sheet.target.p), day = p && p.days[sheet.target.k];
-      if (day) for (const id of sheet.sel) day.items.push({ exId: id, n: RUNLIKE[exById(id).type] ? 1 : 3 });
+      if (day) for (const id of sheet.sel) day.items.push({ exId: id, n: DUO[exById(id).type] ? 1 : 3 });
       closeSheet(); save(); render();
       return;
     }
@@ -4161,35 +4406,33 @@ const ACTIONS = {
     const wait = typing ? 300 : 0;
     s.done = !s.done;
     persist(); render();
+    const row = document.querySelector(`.srow[data-i="${d.i}"][data-j="${d.j}"]`);
     if (s.done) {
       const cheered = cur().view !== 'edit' && cheerGoals(w, wait + 350); // 2.4.0
-      const chk = document.querySelector(`.check[data-i="${d.i}"][data-j="${d.j}"]`);
-      if (chk) chk.style.animationDelay = wait + 'ms';
-      pulse(chk, 'pop-once'); haptic(); // v2.0
-      // v2.2.0 (Greg): seria zalewa się zielenią od lewej, numer na chwilę zamienia się w ✓; ostatnia seria → karta błyska
-      const row = document.querySelector(`.srow[data-i="${d.i}"][data-j="${d.j}"]`);
+      haptic();
+      // BUILD 25: jedno uderzenie — zieleń wylewa się spod palca, wiersz ugina się raz i staje; ostatnia seria ugina całą kartę
       if (row && !reduceMotion()) {
-        row.style.animationDelay = `${wait}ms, ${wait}ms`;
+        row.style.setProperty('--w', wait + 'ms');
         row.classList.add('wave');
-        if (row.classList.contains('is-pr')) { // rekord: puchar wskakuje i lecą iskry — w chwili ✓
+        if (row.classList.contains('is-pr')) { // rekord: puchar spada na numer i w tej samej chwili lecą iskry
           row.classList.add('pr-new');
-          if (!cheered) setTimeout(() => prBurst(d.i, d.j), wait + 180);
+          if (!cheered) setTimeout(() => prBurst(d.i, d.j), wait + 340);
         }
-        const no = row.querySelector('.setno');
-        if (no) { const lab = no.textContent; no.innerHTML = '<span class="sn-ok">✓</span>'; no.firstChild.style.animationDelay = wait + 'ms'; setTimeout(() => { if (no.isConnected) { no.textContent = lab; no.classList.add('sn-back'); } }, 750 + wait); }
-        if (it.sets.every((x) => x.done || x.warm)) { const card = row.closest('.excard'); if (card) pulse(card, 'flash'); }
+        const card = row.closest('.excard');
+        if (card && it.sets.every((x) => x.done || x.warm)) { card.style.setProperty('--w', wait + 'ms'); card.classList.add('shut'); }
       }
+    } else {
+      if (row && !reduceMotion()) row.classList.add('unwave');
+      if (w === S.active && w.rest && w.rest.k === d.i + ':' + d.j) { stopRest(); save(); } // ✓ przez pomyłkę — przerwa po tej serii też znika
     }
     // Timer przerwy tylko w trwającym treningu; w superserii dopiero po ostatnim ćwiczeniu.
     const nx = w.items[+d.i + 1];
-    if (s.done && w === S.active && cur().view !== 'edit' && !(it.sup && nx && nx.sup === it.sup)) startRest(it, s);
+    if (s.done && w === S.active && cur().view !== 'edit' && !(it.sup && nx && nx.sup === it.sup)) { startRest(it, s); if (S.active.rest) S.active.rest.k = d.i + ':' + d.j; save(); }
+    if (s.done && row) nextInView(row, wait + 240);
   },
   addSet(d) {
     const w = curW(), it = w.items[+d.i];
-    it.sets.push({ w: null, warm: false });
-    persist(); render();
-    const rows = document.querySelectorAll(`.srow[data-i="${d.i}"]`);
-    if (rows.length) rows[rows.length - 1].classList.add('row-in'); // v2.0
+    rowShift(+d.i, it.sets.length, true, () => { it.sets.push({ w: null, warm: false }); persist(); render(); });
   },
   setMenu(d) {
     const w = curW(), it = w.items[+d.i], s = it.sets[+d.j];
@@ -4201,7 +4444,7 @@ const ACTIONS = {
     acts.push(
       { label: s.warm ? 'Zmień na serię roboczą' : 'Zmień na serię rozgrzewkową', run: () => { s.warm = !s.warm; persist(); render(); } },
       note,
-      { label: 'Usuń serię', destructive: true, run: () => delSet(+d.i, +d.j) }, // v2.0.2: wspólne z przesunięciem w lewo
+      { label: 'Usuń serię', destructive: true, run: () => { const sw = document.querySelector(`#main .sw[data-i="${d.i}"][data-j="${d.j}"]`); if (sw) swDelete(sw); else delSet(+d.i, +d.j); } }, // v2.0.2: wspólne z przesunięciem w lewo
     );
     actionSheet(exById(it.exId).name, acts);
   },
@@ -4252,16 +4495,16 @@ const ACTIONS = {
       S.workouts.push(done); sortW();
       S.active = null; save(); stopRest();
       nav.stacks.workout = [];
-      render(true);
+      navAnim = 'tab'; render(true);
       const fresh = msB ? msNew(msB) : [];
-      openSheet({ type: 'summary', id: done.id });
+      openSheet({ type: 'summary', id: done.id, hold: fresh.length > 0 });
       haptic();
-      if (fresh.length) setTimeout(() => showMilestones(fresh, null), 420);
+      if (fresh.length) setTimeout(() => showMilestones(fresh, () => { const o = $('#sheet-root .overlay'); if (o && o.release) o.release(); }), 420); // liczby i mięśnie czekają, aż zamknie kamień
     };
     if (d && d.now) end(); else ask(msg, 'Zakończ trening', end, false, true);
   },
   cancelW() {
-    ask('Serie z tego treningu zostaną usunięte', 'Odrzuć trening', () => { S.active = null; save(); stopRest(); render(true); });
+    ask('Serie z tego treningu zostaną usunięte', 'Odrzuć trening', () => { S.active = null; save(); stopRest(); navAnim = 'tab'; render(true); });
   },
 
   restMenu(d) {
@@ -4280,17 +4523,19 @@ const ACTIONS = {
     const v = Number(d.v);
     r.end += v * 1000; r.total = Math.max(1, r.total + v);
     if (r.end - Date.now() < 1000) { stopRest(); save(); return; }
+    restRoll = Date.now() + 420;
+    const rg = $('.rest-ring');
+    if (rg) { rg.classList.add('adj'); setTimeout(() => rg.classList.remove('adj'), 420); }
     save(); restTick();
   },
   restOpen() {
     if (!S.active) return;
-    if (editDirty(nav.stacks.workout)) { leaveEdit(nav.stacks.workout, () => { nav.stacks.workout = []; navAnim = 'tab'; nav.tab = 'workout'; render(true); ACTIONS.restOpen(); }); return; }
+    if (editDirty(nav.stacks.workout)) { leaveEdit(nav.stacks.workout, () => { nav.stacks.workout = []; goTab('workout', true); ACTIONS.restOpen(); }); return; }
     const ex = S.active.rest && S.active.rest.exId;
-    if (nav.tab !== 'workout' || nav.stacks.workout.length) { nav.tab = 'workout'; nav.stacks.workout = []; navAnim = 'tab'; render(true); }
-    setTimeout(() => { // po narysowaniu ekranu treningu (render przewija na górę)
-      const c = ex && document.querySelector(`.excard[data-ex="${ex}"]`);
-      if (c) c.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' });
-    }, 60);
+    const here = nav.tab === 'workout' && !nav.stacks.workout.length;
+    if (!here) { nav.stacks.workout = []; goTab('workout', true); }
+    const c = ex && document.querySelector(`#main .excard[data-ex="${ex}"]`); // nowy ekran od razu stoi na właściwym ćwiczeniu, przewija się tylko już otwarty
+    if (c) c.scrollIntoView({ block: 'center', behavior: here && !reduceMotion() ? 'smooth' : 'instant' });
   },
   restSkip() {
     if (S.active && S.active.rest) { stopRest(); save(); return; }
@@ -4404,9 +4649,7 @@ const ACTIONS = {
     normSup(w);
     S.active = w; save();
     if (sheet) closeSheet();
-    growFrom(el); // v2.2.0
-    nav.tab = 'workout'; nav.stacks.workout = []; navAnim = 'tab';
-    render(true);
+    growFrom(el, () => { nav.tab = 'workout'; nav.stacks.workout = []; render(true); }); // v2.2.0
   },
   planDayMenu(d) {
     const p = planById(d.id), k = +d.k, day = p && p.days[k];
@@ -4520,6 +4763,7 @@ const ACTIONS = {
     else if (e.type === 'wr') x = g.w > 0 && g.w <= 1000 ? { w: g.w, r: Math.min(Math.max(Math.round(g.r || 1), 1), 100) } : bad('Wpisz ciężar');
     else if (e.type === 'bw') x = g.r >= 1 && g.r <= 1000 ? { r: Math.round(g.r), ...(g.w > 0 ? { w: g.w } : {}) } : bad('Wpisz powtórzenia');
     else if (e.type === 'time') x = g.t > 0 ? { t: Math.round(g.t) } : bad('Wpisz czas');
+    else if (e.type === 'floors') x = g.r >= 1 && g.r <= 1000 ? { r: Math.round(g.r) } : bad('Wpisz piętra');
     else if (e.type === 'dist') x = g.d > 0 ? { d: Math.round(g.d) } : bad('Wpisz dystans');
     else x = g.t > 0 ? { k: sheet.k, t: Math.round(g.t) } : bad('Wpisz czas');
     if (!x) return;
@@ -4777,37 +5021,42 @@ function cmpVer(a, b) { const x = a.split('.').map(Number), y = b.split('.').map
 
 // ---------- v2.3.0: ruch za palcem (ankieta Grega: wszystkie 4) ----------
 // 1) Nazwa przelatuje w tytuł nowego ekranu.
+// BUILD 25: leci razem z wjeżdżającym ekranem (ta sama sprężyna).
+const flyText = (el) => el && (el.querySelector('.t, .b3-tx b') || (el.matches('.ex-name, .name, .large-title') ? el : null));
 function flySource(el) {
-  const t = el && (el.querySelector('.t, .b3-tx b') || (el.matches('.ex-name, .name') ? el : null));
+  const t = flyText(el);
   if (!t) return null;
   const rg = document.createRange();
   rg.selectNodeContents(t);
   const r = rg.getClientRects()[0];
   if (!r) return null;
   const cs = getComputedStyle(t);
-  return { text: t.textContent.trim(), left: r.left, top: r.top, size: parseFloat(cs.fontSize), color: cs.color };
+  return { el: t, tall: t.getBoundingClientRect().height > r.height * 1.7, text: t.textContent.trim(), left: r.left, top: r.top, size: parseFloat(cs.fontSize), color: cs.color };
 }
 function setFly(el) { flyFrom = flySource(el); }
-function flyTitle(src) {
-  const t = $('#main .large-title');
-  if (!t || !t.animate || t.textContent.trim() !== src.text) return;
+// Mierzy od razu, zwraca start ruchu — ekran rusza w tej samej klatce, więc pomiar musi być przed nim.
+function flyTitle(src, t = $('#main .large-title')) {
+  if (!t || !t.animate || t.textContent.trim() !== src.text) return null;
   const rg = document.createRange();
   rg.selectNodeContents(t);
   const first = rg.getClientRects()[0];
-  if (!first) return;
+  if (!first) return null;
   const tr = t.getBoundingClientRect(), cs = getComputedStyle(t), fx = document.createElement('div');
+  if (tr.height > first.height * 1.7 || src.tall) return null; // nazwa w dwóch wierszach — bez lotu, bo po drodze zmieniałaby układ
   fx.className = 'fly-title';
   fx.setAttribute('aria-hidden', 'true');
   fx.textContent = src.text;
-  Object.assign(fx.style, { left: tr.left + 'px', top: tr.top + 'px', width: tr.width + 'px', fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, lineHeight: cs.lineHeight, letterSpacing: cs.letterSpacing });
-  document.body.appendChild(fx);
-  t.style.visibility = 'hidden';
-  const k = src.size / parseFloat(cs.fontSize);
+  Object.assign(fx.style, { left: tr.left + 'px', top: tr.top + 'px', width: tr.width + 'px', fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, fontStretch: cs.fontStretch, lineHeight: cs.lineHeight, letterSpacing: cs.letterSpacing, whiteSpace: cs.whiteSpace, textAlign: cs.textAlign });
+  const k = src.size / parseFloat(cs.fontSize), color = cs.color;
   // przesunięcie liczone między początkami tekstu, nie ramek
   const dx = src.left - tr.left - (first.left - tr.left) * k, dy = src.top - tr.top - (first.top - tr.top) * k;
-  const done = () => { fx.remove(); t.style.visibility = ''; };
-  fx.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${k})`, color: src.color }, { transform: 'none', color: cs.color }], { duration: 380, easing: 'cubic-bezier(.32,.72,0,1)' }).finished.then(done, done);
-  setTimeout(done, 700); // zapas, gdy animacje stoją (karta w tle)
+  return () => {
+    document.body.appendChild(fx);
+    t.style.visibility = 'hidden'; src.el.style.visibility = 'hidden';
+    const done = () => { fx.remove(); t.style.visibility = ''; };
+    fx.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${k})`, color: src.color }, { transform: 'none', color }], { duration: NAV_T, easing: NAV_E }).finished.then(done, done);
+    setTimeout(done, NAV_T + 300); // zapas, gdy animacje stoją (karta w tle)
+  };
 }
 
 // Słuchacze ruchu palca tylko na czas gestu (stały touchmove bez „passive” spowalniałby przewijanie).
@@ -4873,10 +5122,8 @@ document.addEventListener('touchstart', (e) => {
   if (caught !== null) { sheetFly.spring.stop(); sheetFly = null; }
   else if (sh.getAnimations && sh.getAnimations().some((a) => a.playState === 'running')) {
     // 2.7.0: okno złapane palcem jeszcze w trakcie wjazdu — zostaje tam, gdzie jest, i dalej idzie za palcem
-    const ty = new DOMMatrix(getComputedStyle(sh).transform).m42;
-    sh.style.animation = 'none';
-    caught = Math.max(0, ty); opening = true;
-    sh.style.transform = `translateY(${caught}px)`;
+    caught = Math.max(0, new DOMMatrix(getComputedStyle(sh).transform).m42); opening = true;
+    [sh, sh.parentNode].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
   }
   if (caught === null && !head && sc.scrollTop > 0) return;
   const ov = sh.parentNode, x0 = e.touches[0].clientX, y0 = e.touches[0].clientY, meter = speedMeter();
@@ -4887,6 +5134,7 @@ document.addEventListener('touchstart', (e) => {
     ov.style.background = `rgba(0, 0, 0, ${(0.55 * Math.min(1, k)).toFixed(3)})`;
     behindSet(k);
   };
+  if (opening) place(caught);
   const stop = touchTrack((ev) => {
     const p = ev.touches[0], dx = p.clientX - x0, dy = p.clientY - y0;
     // w dół od razu blokuję przewijanie — inaczej iPhone przejmie ruch, zanim go rozpoznam
@@ -4928,12 +5176,16 @@ document.addEventListener('touchstart', (e) => {
 const snaps = {};
 function snapScreen() {
   const d = nav.stacks[nav.tab].length;
-  (snaps[nav.tab] = snaps[nav.tab] || [])[d] = { nav: $('#nav').cloneNode(true), main: $('#main').cloneNode(true) };
+  const m = $('#main'), c = m.cloneNode(true), to = c.querySelectorAll('canvas');
+  c.style.paddingBottom = getComputedStyle(m).paddingBottom;
+  m.querySelectorAll('canvas').forEach((x, i) => { if (!x.classList.contains('b3-canvas') && x.width) to[i].getContext('2d').drawImage(x, 0, 0); }); // klon płótna jest pusty — przerysowuję sylwetki mięśni
+  (snaps[nav.tab] = snaps[nav.tab] || [])[d] = { nav: $('#nav').cloneNode(true), main: c };
 }
 function backUnder() {
   const st = nav.stacks[nav.tab], s = (snaps[nav.tab] || [])[st.length - 1], y = st.length ? st[st.length - 1].fromY || 0 : 0;
   const u = document.createElement('div'), page = document.createElement('div');
   u.className = 'back-under';
+  u.style.height = screenH() + 'px';
   u.setAttribute('aria-hidden', 'true');
   u.inert = true;
   page.className = 'bu-page';
@@ -4941,7 +5193,7 @@ function backUnder() {
   if (s) {
     const n = s.nav.cloneNode(true), m = s.main.cloneNode(true);
     n.classList.remove('enter');
-    if (y > 0) m.style.transform = `translateY(${-y}px)`; else n.classList.remove('scrolled');
+    if (!y) n.classList.remove('scrolled');
     m.className = 'main';
     page.append(n, m);
     // sylwetka 3D: kopia płótna byłaby pusta — na czas gestu wstawiam prawdziwe płótno
@@ -4950,33 +5202,48 @@ function backUnder() {
   }
   u.appendChild(page);
   document.body.appendChild(u);
+  page.scrollTop = y;
   if (canvas) Body3D.redraw();
   return u;
 }
 let backFly = null; // ekran w ruchu po puszczeniu — można go złapać z powrotem
 document.addEventListener('touchstart', (e) => {
   if (sheet || e.touches.length !== 1) return;
-  const caught = backFly;
-  if (!caught && (e.touches[0].clientX > 28 || !$('#nav [data-a="back"]') || $('.back-under'))) return;
+  let caught = backFly, late = 0;
+  if (navFx) { // BUILD 25: wjeżdżający ekran można złapać za krawędź i cofnąć; inne przejście palec przy krawędzi po prostu kończy
+    late = navFx.kind === 'push' ? Math.max(0, shiftX($('#main'))) : 0;
+    if (e.touches[0].clientX > 28 + late) return;
+    navFx.end();
+  }
+  // BUILD 25: wstecz przesunięciem z dowolnego miejsca (jak w iOS); poza krawędzią ruch musi być wyraźnie poziomy, a pola z własnym gestem zostają przy swoim
+  const edge = e.touches[0].clientX <= 28 + late;
+  if (!caught && !edge) return;
+  if (!caught && (!$('#nav [data-a="back"]') || $('.back-under'))) return;
   if (caught) { caught.spring.stop(); backFly = null; }
   const x0 = e.touches[0].clientX, y0 = e.touches[0].clientY, head = $('#nav'), main = $('#main'), meter = speedMeter();
-  const base = caught ? caught.spring.value : 0;
-  let on = !!caught, x = base, under = caught ? caught.under : null, past = base > 0.35 * innerWidth;
+  const base = caught ? caught.spring.value : late;
+  let on = !!caught, x = base, under = caught ? caught.under : null, plate = caught ? caught.plate : null, past = base > 0.35 * innerWidth;
   const place = (px) => {
     const k = Math.max(0, Math.min(1, px / innerWidth));
-    main.style.transform = head.style.transform = `translateX(${k * innerWidth}px)`;
+    main.style.transform = head.style.transform = plate.style.transform = `translateX(${k * innerWidth}px)`;
     under.firstElementChild.style.transform = `translateX(${(k - 1) * 0.3 * innerWidth}px)`;
     under.style.setProperty('--dim', (0.5 * (1 - k)).toFixed(3));
   };
+  const lift = () => {
+    on = true;
+    under = backUnder(); plate = fxDiv('nav-plate'); plate.style.height = screenH() + 'px';
+    document.body.appendChild(plate);
+    document.documentElement.classList.add('swiping-back');
+  };
+  if (late) { lift(); place(base); }
   const stop = touchTrack((ev) => {
     const p = ev.touches[0], dx = p.clientX - x0, dy = p.clientY - y0;
-    if (ev.cancelable && (caught || (dx > 0 && dx >= Math.abs(dy)))) ev.preventDefault();
+    const flat = dx > 0 && dx >= Math.abs(dy);
+    if (ev.cancelable && (on || flat)) ev.preventDefault();
     if (!on) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      if (dx <= 0 || Math.abs(dy) > dx) { stop(); return; }
-      on = true;
-      under = backUnder();
-      document.documentElement.classList.add('swiping-back');
+      if (!flat) { stop(); return; }
+      lift();
     }
     meter.add(ev.timeStamp, p.clientX);
     x = Math.max(0, Math.min(innerWidth, base + dx));
@@ -4994,11 +5261,11 @@ document.addEventListener('touchstart', (e) => {
       [main, head].forEach((el) => { el.style.transform = ''; });
       document.documentElement.classList.remove('swiping-back');
       if (go) back('swipe');
-      under.remove();
+      under.remove(); plate.remove();
       if (!go && typeof Body3D !== 'undefined') Body3D.redraw();
       if (hold) ACTIONS.back();
     };
-    backFly = { under, spring: springRun(x, go ? innerWidth : 0, v, place, done, { rest: 2 }) };
+    backFly = { under, plate, spring: springRun(x, go ? innerWidth : 0, v, place, done, { rest: 2 }) };
   });
 }, { passive: true });
 
@@ -5274,7 +5541,7 @@ document.addEventListener('input', (ev) => {
   const type = itemType(it), row = el.closest('.srow');
   if (row) markPRs(w, it.exId, type, cur().view !== 'edit');
   const nx = row && (row.parentElement.classList.contains('sw') ? row.parentElement : row).nextElementSibling;
-  if (nx && RUNLIKE[type] && nx.classList.contains('pace-line')) nx.textContent = paceText(s, type);
+  if (nx && DUO[type] && nx.classList.contains('pace-line')) nx.textContent = paceText(s, type);
 });
 
 document.addEventListener('change', (ev) => {

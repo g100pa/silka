@@ -1,4 +1,4 @@
-// Znacznik wgrania: 3.0.0-17 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-25 (sprawdza go sw.js).
 // Siłka — dyktowanie: zdanie po polsku → serie w treningu.
 // v1.7 (wybór Grega): bez osobnego okna i przycisków mikrofonu — jedno pole na górze ekranu treningu.
 // Mowę zamienia na tekst iPhone (🎤 na klawiaturze); tu rozumiemy tekst, np.
@@ -18,7 +18,7 @@ const NUMW = {
 };
 const UNITS = [
   [/^(kg|kilo|kilogram\w*|kilos\w*)$/, 'w'],
-  [/^(razy|raz|powt\w*|x)$/, 'r'],
+  [/^(razy|raz|powt\w*|x|piet(er|r\w*))$/, 'r'], // piętra (schody) zapisują się w `r`
   [/^(seri\w*|odcink\w*)$/, 'sets'],
   [/^(s|sek|sekund\w*)$/, 's'],
   [/^(min|minut\w*)$/, 'min'],
@@ -158,7 +158,9 @@ function missingOf(p, type) {
   if (type === 'bw' && p.r == null) m.push('powtórzeń');
   if (type === 'time' && p.t == null) m.push('czasu');
   if (type === 'dist' && p.d == null) m.push('dystansu');
-  if (RUNLIKE[type]) { if (p.d == null) m.push(type === 'swim' ? 'dystansu' : 'dystansu (km)'); if (p.t == null) m.push('czasu'); }
+  if (type === 'floors') { if (p.r == null && p.t == null) m.push('pięter albo czasu'); }
+  else if (type === 'ride') { if (p.d == null && p.t == null) m.push('dystansu albo czasu'); }
+  else if (RUNLIKE[type]) { if (p.d == null) m.push(type === 'swim' ? 'dystansu' : 'dystansu (km)'); if (p.t == null) m.push('czasu'); }
   return m;
 }
 /// „A x B” albo „A razy B”: liczba serii × wynik serii, a gdy to nie wygląda na serie — ciężar × powtórzenia („80x8”).
@@ -166,6 +168,7 @@ function pairFill(p, type) {
   const [a, b, raw, razy] = p.pair, few = Number.isInteger(a) && a <= 10 && p.sets == null;
   p.pair = null;
   if (RUNLIKE[type]) { p.sets = p.sets || Math.round(a); if (p.d == null) p.d = b >= (type === 'swim' ? 10 : 100) ? b : b * 1000; return; } // „6 x 400”
+  if (type === 'floors') { p.sets = p.sets || Math.round(a); p.r = p.r ?? Math.round(b); return; }
   if (type === 'time' || type === 'dist') {
     if (few) p.sets = a; else if (p.w == null) p.w = a;
     if (type === 'dist') p.d = p.d ?? b; else p.t = p.t ?? parseTime(raw);
@@ -187,6 +190,11 @@ function fillLoose(p, type) {
   } else if (type === 'bw') { if (p.r == null && L.length) p.r = Math.round(L.shift()); }
   else if (type === 'time') { if (p.t == null && L.length) { const raw = p.looseRaw[p.looseRaw.length - L.length]; L.shift(); p.t = parseTime(raw); } }
   else if (type === 'dist') { if (p.d == null && L.length) p.d = L.shift(); }
+  else if (type === 'floors') {
+    p.w = null;
+    if (p.r == null && L.length) p.r = Math.round(L.shift());
+    if (p.t == null && L.length) { const raw = p.looseRaw[p.looseRaw.length - L.length]; L.shift(); p.t = parseRunTime(raw); }
+  }
   else if (RUNLIKE[type]) {
     // „6 x 400” → 6 odcinków po 400 m; „6 razy …” → liczba odcinków; kg nie ma sensu.
     const toM = (n) => (n >= (type === 'swim' ? 10 : 100) ? n : n * 1000); // pływanie: „50” = 50 m, „1,5” = 1,5 km
@@ -401,7 +409,7 @@ function planVoiceParse(text) {
   return out;
 }
 function planItemFrom(x) {
-  const e = x.ex, it = { exId: e.id, n: Math.min(10, Math.max(1, Math.round(x.n || (RUNLIKE[e.type] ? 1 : 3)))) };
+  const e = x.ex, it = { exId: e.id, n: Math.min(10, Math.max(1, Math.round(x.n || (DUO[e.type] ? 1 : 3)))) };
   if ((e.type === 'wr' || e.type === 'bw') && x.lo && x.hi) { it.lo = Math.min(50, Math.max(1, Math.round(x.lo))); it.hi = Math.min(50, Math.max(it.lo, Math.round(x.hi))); }
   return it;
 }

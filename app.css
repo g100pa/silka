@@ -1,6 +1,6 @@
 /* Siłka (dawniej GREG Gym) — wygląd według Apple HIG (ściąga: _system/design-hig.md). Zawsze ciemny motyw — wybór Grega.
    v2.0: znak pierścienia (limonka → zieleń), zaokrąglone cyfry, ruch wg zasad Emila Kowalskiego (skille D-022).
-   Znacznik wgrania: 3.0.0-21 (sprawdza go sw.js). */
+   Znacznik wgrania: 3.0.0-25 (sprawdza go sw.js). */
 :root {
   color-scheme: dark;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
@@ -23,10 +23,11 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring: cubic-bezier(0.34, 1.24, 0.64, 1); /* BUILD 25: było 1.56 — galareta; teraz ledwie dobicie */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --tabbar-h: 62px; /* 2.7.0: pływająca kapsuła 56 px + odstęp — wzory odstępów od dołu zostają */
+  --glow: radial-gradient(120% 55% at 50% -8%, rgba(120, 130, 150, .13), rgba(0, 0, 0, 0) 62%), radial-gradient(90% 40% at 100% 105%, rgba(212, 255, 59, .045), rgba(0, 0, 0, 0) 70%); /* światło tła: ekran i warstwy przejść */
   --tb-h: 56px; --tb-b: max(6px, calc(var(--safe-bottom) - 6px));
   --spring: linear(0, 0.051, 0.169, 0.315, 0.464, 0.6, 0.716, 0.81, 0.882, 0.935, 0.972, 0.996, 1.01, 1.017, 1.02, 1.019, 1.017, 1.015, 1.012, 1.009, 1.006, 1.004, 1);
   --bounce: linear(0, 0.068, 0.227, 0.422, 0.615, 0.783, 0.914, 1.006, 1.062, 1.089, 1.095, 1.086, 1.07, 1.051, 1.033, 1.018, 1.006, 0.998, 0.993, 0.991, 0.991, 0.992, 0.994, 0.995, 1);
@@ -35,6 +36,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--label); }
 /* 2.4.0: jak w aplikacji systemowej — napisów nie da się zaznaczyć ani przytrzymać do „Kopiuj”; w polach do pisania bez zmian. */
+html { overflow-x: hidden; } /* ekran wjeżdżający z boku nie poszerza strony; tylko na html — na body psułoby przyklejony nagłówek */
 html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 /* 2.4.0: systemowej belki przewijania nie ma; .listbar rysuje ją tylko obok długiej listy (app.js, listBarDraw). */
@@ -117,9 +119,8 @@ h1, h2, h3, p { margin: 0; }
 .btn-plain { color: var(--accent); font-weight: 400; }
 .btn-danger { color: var(--red); font-weight: 400; }
 .btn, .row-btn, .list-row, .nav-btn, .seg button, .chip, .tabbar button, .check, .setno, .add-set, .ex-name, .cal-arrow, .cal-today, .rest-chip, .ex-block .name, .rest-btn, button.ex-hint, .b3-tip, .icon-btn { transition: opacity 160ms var(--ease-out), background-color 200ms var(--ease-out), transform 160ms var(--ease-out); }
-.btn:active, .row-btn:active, .list-row:active, .nav-btn:active, .seg button:active, .chip:active, .tabbar button:active, .add-set:active, .ex-name:active, .cal-arrow:active, .cal-today:active, .rest-chip:active, .ex-block .name:active, .setno:active { opacity: .55; transition-duration: 0s; }
-.btn-primary:active { transform: scale(0.98); opacity: .9; }
-.check:active { transform: scale(0.94); transition-duration: 0s; }
+.nav-btn:active, .seg button:active, .tabbar button:active, .add-set:active, .ex-name:active, .cal-arrow:active, .cal-today:active, .rest-chip:active, .ex-block .name:active, .setno:active { opacity: .55; transition-duration: 0s; }
+.check:active { transform: scale(.88); transition-duration: 0s; }
 .row-btn { position: relative; color: var(--accent); font-size: 15px; padding: 6px 12px; border-radius: 999px; background: rgba(181, 242, 61, .15); font-weight: 600; min-height: 32px; }
 .row-btn::before, .rest-chip::before, .check::before, .setno::before { content: ""; position: absolute; inset: -6px -2px; } /* v2.0: pole dotyku ≥ 44 pt */
 
@@ -172,7 +173,7 @@ h1, h2, h3, p { margin: 0; }
 .sin { width: 100%; height: 36px; border: 0; border-radius: 8px; background: var(--fill); text-align: center; font-size: 17px; font-weight: 600; outline: none; padding: 0 4px; font-variant-numeric: tabular-nums; }
 .sin:focus { box-shadow: 0 0 0 2px var(--accent) inset; }
 .sin::placeholder { color: var(--label-3); font-weight: 400; }
-.srow.done .sin { background: rgba(48, 209, 88, .18); }
+.srow.done .sin { background: transparent; }
 .check { position: relative; height: 34px; border-radius: 8px; background: var(--fill); color: var(--label-2); font-weight: 700; font-size: 17px; }
 .srow.done .check { background: var(--green); color: #000; }
 .add-set { width: 100%; min-height: 40px; color: var(--accent); font-weight: 600; font-size: 15px; margin-top: 4px; }
@@ -231,6 +232,8 @@ h1, h2, h3, p { margin: 0; }
 .overlay.closing .sheet { animation: down .22s var(--ease-drawer) forwards; }
 /* v1.7: arkusz nigdy nie wchodzi pod pasek stanu (tam iPhone nie przyjmuje dotknięć) */
 .sheet { width: 100%; max-width: 640px; max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg-elevated); border-radius: 14px 14px 0 0; padding: 8px 16px calc(16px + var(--safe-bottom)); animation: up .36s var(--ease-drawer); overscroll-behavior: contain; }
+.overlay.wa, .overlay.wa > .sheet, .overlay.wa.closing, .overlay.wa.closing > .sheet { animation: none; } /* BUILD 25: okno, cień i strona pod spodem na jednej sprężynie (app.js → sheetMove) */
+.overlay.ghost, #sheet-root .overlay.pop.ghost { background: none; pointer-events: none; }
 .overlay.still, .overlay.still * { animation: none !important; } /* przerysowanie otwartego okna — bez ponownego wjazdu */
 .sheet.tall { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .sheet.tall .sheet-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0 -16px; padding: 0 16px; overscroll-behavior: contain; }
@@ -422,14 +425,19 @@ a.sc-get { color: inherit; text-decoration: none; -webkit-touch-callout: none; }
 .rest-btn { width: 40px; height: 40px; border-radius: 20px; background: var(--fill-2); color: var(--label); font-size: 14px; font-weight: 600; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .rest-btn:active { opacity: .6; }
 .rest-btn.x { color: var(--label-2); font-size: 15px; }
-.rest.done { background: var(--green); color: #000; padding-left: 16px; animation: rest-pulse 1s ease-in-out 3; }
+.rest::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--green); clip-path: circle(0% at 31px 50%); }
+.rest.done::before { clip-path: circle(150% at 31px 50%); transition: clip-path .42s cubic-bezier(.2, .7, .2, 1); }
+.rest.done, .rest.done .rest-time { color: #000; transition: color 0s .07s; }
 .rest.done .rest-lab { color: rgba(0, 0, 0, .7); }
-.rest.done .rest-btn:not(.x), .rest.done .rest-ring { display: none; }
+.rest.done .rest-btn:not(.x) { opacity: 0; pointer-events: none; }
+.rest.done .rest-ring svg { opacity: 0; transition: opacity .12s; }
+.rest.done .rest-time { font-size: 22px; }
+.rest.done .rest-lab { overflow: visible; }
+.rest-ring.adj .rr-f { transition: stroke-dashoffset .35s var(--ease-out); }
 .rest.done .rest-btn.x { background: rgba(0, 0, 0, .15); color: #000; }
-@keyframes rest-pulse { 50% { transform: scale(1.03); } }
-body.has-rest .main { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 100px); }
+body.has-rest .main, body.training .main { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 100px); }
 body.has-rest .toast { bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 90px); }
-@media (prefers-reduced-motion: reduce) { .rest.done, .rest-ring.beat { animation: none !important; } .rest-ring .rr-f { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .rest.done, .rest-ring.beat, .rest.in .rr-f { animation: none !important; } .rest-ring .rr-f, .rest.done::before { transition: none !important; } }
 
 /* v1.9: pomiary ciała — formularz */
 .meas-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
@@ -503,11 +511,14 @@ input, textarea { caret-color: var(--accent); }
 .overlay.fresh .summary-hero .emo { animation: pop .55s var(--ease-spring) .55s both; }
 @keyframes pop { from { transform: scale(.4); opacity: 0; } }
 @keyframes rise { from { transform: translateY(14px); opacity: 0; } }
-/* Seria zrobiona, nowy rekord */
-.pop-once { animation: pop .4s var(--ease-spring); }
 /* Pasek przerwy wjeżdża od dołu */
-.rest.in { animation: rest-in .38s var(--ease-drawer); }
-.rest.out { animation: rest-out .2s var(--ease-out) forwards; pointer-events: none; }
+.rest.in { animation: rest-in .44s var(--spring) .14s backwards; } /* najpierw siada seria, potem wjeżdża przerwa */
+.rest.in .rr-f { animation: wind .5s var(--ease-out) .24s backwards; }
+@keyframes wind { from { stroke-dashoffset: 1; } }
+/* Koniec przerwy: zieleń wylewa się z pierścienia, pasek ugina się raz; napisy stoją w miejscu (BUILD 25, było: skok i trzy pulsy) */
+.rest.done, .rest.in.done { animation: rest-land .28s cubic-bezier(.3, 0, .2, 1) .1s backwards; }
+@keyframes rest-land { 35% { transform: translateY(3px); } }
+.rest.out, .rest.in.out, .rest.in.done.out { animation: rest-out .2s var(--ease-out) forwards; pointer-events: none; }
 @keyframes rest-in { from { transform: translateY(24px); opacity: 0; } }
 @keyframes rest-out { to { transform: translateY(16px); opacity: 0; } }
 /* Kalendarz: wybrany dzień, zmiana miesiąca */
@@ -517,19 +528,22 @@ input, textarea { caret-color: var(--accent); }
 @keyframes cal-r { from { transform: translateX(28px); opacity: 0; } }
 @keyframes cal-l { from { transform: translateX(-28px); opacity: 0; } }
 /* Przejścia ekranów: głębiej → z prawej, wstecz → z lewej, karta → treść wchodzi kolejno od dołu */
-#main.enter.push { animation: push-in .36s var(--ease-drawer); }
-#main.enter.grow { animation: grow-in .5s var(--ease-out) .12s both; } /* 2.7.0: kafelek w ekran */
-@keyframes grow-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
-.grow-fx.card-fx { background: var(--bg-elevated); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .08); }
-#main.enter.pop { animation: pop-in .3s var(--ease-drawer); }
+/* BUILD 25: dwa ekrany naraz — warstwy przejścia (app.js → fxPush, fxPop, fxOpen, fxClose) */
+html.nav-fx #main, html.swiping-back #main { position: relative; z-index: 2; }
+.nav-lay, .nav-plate, .nav-veil, .back-under { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.nav-lay, .nav-plate, .back-under { background: var(--glow), #000; }
+.nav-lay, .back-under { z-index: 0; }
+.nav-plate { z-index: 1; overflow: visible; box-shadow: -.5px 0 0 rgba(255, 255, 255, .14), -14px 0 34px rgba(0, 0, 0, .6); }
+.nav-lay.over { z-index: 25; box-shadow: -.5px 0 0 rgba(255, 255, 255, .14), -14px 0 34px rgba(0, 0, 0, .6); }
+.nav-veil { z-index: 24; background: #000; }
+.nav-dim, .nav-tint { position: absolute; inset: 0; }
+.nav-dim { background: #000; opacity: 0; }
+.nav-card { position: absolute; }
 #main.enter.tab > * { animation: rise .42s var(--ease-out) both; animation-delay: var(--d, 0ms); }
 #nav.enter .nav-inner { animation: rm-fade .25s var(--ease-out); }
-@keyframes push-in { from { transform: translateX(36px); opacity: 0; } }
-@keyframes pop-in { from { transform: translateX(-28px); opacity: 0; } }
 /* v2.0.1: „Następny” szary (Na dziś = limonka), pierścień tygodnia, cel tygodnia w podsumowaniu */
 .badge.gray { color: var(--label-2); background: var(--fill); }
 .week-card { display: flex; align-items: center; gap: 16px; width: 100%; text-align: left; padding: 14px 16px; }
-.week-card:active { transform: scale(.985); }
 .week-ring { position: relative; width: 64px; height: 64px; flex: none; }
 .week-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .week-ring .c { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 700 20px var(--font-round); }
@@ -550,11 +564,9 @@ input, textarea { caret-color: var(--accent); }
 .backed { margin: 10px 0 0; }
 /* v2.1: poświata ostatniego wyniku — jeden „puls” po narysowaniu linii; dni z samym jedzeniem w Historii */
 .chart .halo { transform-box: fill-box; transform-origin: center; }
-@keyframes halo { 0% { opacity: 0; transform: scale(.3); } 45% { opacity: .38; } 100% { opacity: .18; transform: scale(1); } }
-.tabbar button.bump svg { animation: bump .34s var(--ease-out); }
-@keyframes bump { 40% { transform: scale(.84); } }
 .row-in { animation: rise .26s var(--ease-out) both; }
-.srow.pr-new .setno::after { animation: pop .45s var(--ease-spring) both; }
+.srow.pr-new .setno::after { animation: stamp .18s cubic-bezier(.5, 0, .9, .4) calc(var(--w, 0ms) + 170ms) backwards; }
+.overlay.hold .mus-v .on { animation-play-state: paused; }
 .overlay.fresh .stagger > :not(.rec), .overlay.fresh .stagger .rec > * { animation: rise .45s var(--ease-out) both; animation-delay: var(--d, 0ms); }
 /* Wibracja na iPhonie (iOS 18+): niewidoczny przełącznik */
 .hap { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -563,12 +575,15 @@ input, textarea { caret-color: var(--accent); }
 .chart.wait .ln { stroke-dasharray: 1; stroke-dashoffset: 1; }
 .chart.wait .ar, .chart.wait .dt, .chart.wait .halo { opacity: 0; }
 .chart.wait .bar { transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); }
-.chart.draw .ln { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1s var(--ease-io) .05s forwards; }
-.chart.draw .ar { animation: rm-fade .8s var(--ease-out) .35s both; }
-.chart.draw .dt { transform-box: fill-box; transform-origin: center; animation: dt-in .32s var(--ease-spring) both; animation-delay: calc(var(--x, 1) * 860ms + 120ms); }
+.chart.draw { --t: 640ms; }
+#main:not(.enter) .chart.draw { --t: 400ms; } /* zmiana miary na tym samym ekranie — krócej */
+.chart.draw .ln { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw var(--t) cubic-bezier(.3, 0, .1, 1) forwards; }
+.chart.draw .ar { animation: rm-fade .3s var(--ease-out) calc(var(--t) * .5) both; }
+.chart.draw .dt { animation: rm-fade .14s linear calc(var(--x, 1) * var(--t) * .8) both; }
+.chart.draw .halo + .dt { transform-box: fill-box; transform-origin: center; animation: dt-in .16s cubic-bezier(.5, 0, .9, .4) calc(var(--t) * .9) both; }
 .chart.draw .bar { transform-box: fill-box; transform-origin: bottom; animation: grow .55s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 16ms + 40ms); }
-.chart.draw .halo { animation: halo 1.1s var(--ease-out) 1.05s both; }
-@keyframes dt-in { from { transform: scale(0); opacity: 0; } }
+.chart.draw .halo { animation: rm-fade .2s linear var(--t) both; }
+@keyframes dt-in { from { transform: scale(1.7); opacity: 0; } 40% { opacity: 1; } }
 /* 2. Palcem po wykresie: pionowa linia, kropka z poświatą, dymek w pasie nagłówka (napisy nagłówka chowają się) */
 .chart[data-sc] { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .chart .hd { transition: opacity .15s var(--ease-out); }
@@ -630,7 +645,7 @@ input, textarea { caret-color: var(--accent); }
 .overlay.fresh .bar3d { --ds: 220ms; }
 .bar3d image { pointer-events: none; }
 .bar3d .g3-cam { transform: var(--c1); transform-origin: 0 0; }
-.overlay .bar3d .g3-cam { animation: g3-cam .5s var(--ease-io) !important; }
+.overlay .bar3d .g3-cam { animation: g3-cam .3s var(--ease-out) !important; } /* kadr staje, zanim talerz dobije */
 .overlay .bar3d .pl.go, .overlay.fresh .bar3d .pl.go { animation: g3-in .32s cubic-bezier(.3, .2, .68, .78) calc(var(--d) + var(--ds)) both !important; }
 .overlay .bar3d .pl.go .g3-back { animation: g3-stay .32s cubic-bezier(.3, .2, .68, .78) calc(var(--d) + var(--ds)) both !important; }
 .overlay .bar3d .pl.pl-out, .overlay.fresh .bar3d .pl.pl-out { animation: g3-out .2s cubic-bezier(.4, 0, 1, 1) var(--d) both !important; }
@@ -681,17 +696,14 @@ html.launch #splash.out { animation: sp-out .16s ease-out forwards; pointer-even
   @keyframes beat { 50% { opacity: .7; } }
   @keyframes rest-in { from { opacity: 0; } }
   @keyframes rest-out { to { opacity: 0; } }
-  @keyframes push-in { from { opacity: 0; } }
-  @keyframes pop-in { from { opacity: 0; } }
+  #main.enter.push, #main.calm.pop { animation: rm-fade .2s linear; }
   @keyframes cal-r { from { opacity: 0; } }
   @keyframes cal-l { from { opacity: 0; } }
   @keyframes grow { from { opacity: 0; } }
   @keyframes grow-x { from { opacity: 0; } }
   @keyframes ring { from { opacity: 0; } }
   @keyframes draw { from { opacity: 0; } to { opacity: 1; stroke-dashoffset: 0; } }
-  @keyframes bump { 50% { opacity: .6; } }
   @keyframes seg-slide { from { opacity: .4; } }
-  @keyframes halo { from { opacity: 0; } to { opacity: .18; } }
   * { transition-property: opacity, background-color, color !important; }
 }
 
@@ -715,18 +727,25 @@ html.launch #splash.out { animation: sp-out .16s ease-out forwards; pointer-even
 .wpr-ic { flex: none; display: flex; align-self: flex-start; margin: 2px 10px 0 0; font-size: 18px; }
 
 /* ---------- v2.2.0: wygląd i animacje (wybór Grega) ---------- */
-/* 1. Seria ✓ falą — zieleń wchodzi od lewej; kolor warstwy = kolor zrobionej serii, więc po animacji nic nie skacze */
-.sw .srow.wave { transition: none; background-color: var(--bg-elevated); background-image: linear-gradient(#1F3526, #1F3526); background-repeat: no-repeat; animation: srow-wave .45s var(--ease-out) both, srow-glow .9s var(--ease-out) both; }
-@keyframes srow-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(181, 242, 61, 0); } 35% { box-shadow: 0 0 0 2px rgba(181, 242, 61, .9), 0 0 18px rgba(181, 242, 61, .4); } }
-@keyframes srow-wave { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
-.sn-ok { display: inline-block; color: var(--green, #30D158); animation: pop .35s var(--ease-spring) both; }
-.setno.sn-back { animation: fade-in .25s ease-out both; }
-@keyframes fade-in { from { opacity: 0; } }
-.excard.flash { animation: card-flash .7s var(--ease-out); }
-@keyframes card-flash { 0% { box-shadow: 0 0 0 0 rgba(181, 242, 61, 0); } 30% { box-shadow: 0 0 0 2px rgba(181, 242, 61, .55); } 100% { box-shadow: 0 0 0 2px rgba(181, 242, 61, 0); } }
+/* 1. Seria ✓ (BUILD 25): zieleń wylewa się spod palca, ptaszek się rysuje, wiersz ugina się raz i staje. Warstwa pod treścią, więc nic nie skacze. */
+.ck { display: inline-block; }
+.sw .srow.wave { background: var(--bg-elevated); transition: transform .3s var(--ease-drawer); animation: row-dip .22s cubic-bezier(.3, 0, .2, 1) calc(var(--w, 0ms) + 60ms) backwards; }
+.sw .srow.wave::before, .sw .srow.unwave::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #1F3526; clip-path: circle(140% at calc(100% - 28px) 50%); }
+.sw .srow.wave::before { animation: pour .42s cubic-bezier(.2, .7, .2, 1) var(--w, 0ms) backwards; }
+.sw .srow.unwave::before { animation: drain .22s cubic-bezier(.4, 0, 1, 1) forwards; }
+.srow.wave .check { animation: chk-up .2s var(--ease-out) backwards; }
+.srow.wave .ck { animation: ck-draw .24s var(--ease-out) 30ms backwards; }
+.srow.wave .sin { animation: sin-off .26s ease-out var(--w, 0ms) backwards; }
+.excard.shut { animation: card-dip .26s cubic-bezier(.3, 0, .2, 1) calc(var(--w, 0ms) + 130ms) backwards; }
+@keyframes pour { from { clip-path: circle(0% at calc(100% - 28px) 50%); } }
+@keyframes drain { to { clip-path: circle(0% at calc(100% - 28px) 50%); } }
+@keyframes chk-up { from { transform: scale(.88); } }
+@keyframes ck-draw { from { clip-path: inset(-3px 100% -3px 0); } to { clip-path: inset(-3px 0 -3px 0); } }
+@keyframes sin-off { from { background-color: var(--fill); } }
+@keyframes row-dip { 35% { transform: translateY(2px); } }
+@keyframes card-dip { 35% { transform: translateY(3px); } }
+@keyframes stamp { from { transform: scale(1.9); opacity: 0; } 40% { opacity: 1; } }
 
-/* 3. Start treningu rozrasta się */
-.grow-fx { position: fixed; z-index: 60; background: var(--accent); pointer-events: none; }
 /* 4. Kalendarz palcem — poziomy ruch należy do kalendarza */
 .cal-grid { touch-action: pan-y; }
 
@@ -766,7 +785,7 @@ html.launch #splash.out { animation: sp-out .16s ease-out forwards; pointer-even
 .vc-wave i { width: 3px; height: 6px; border-radius: 2px; background: var(--accent); animation: wave-bar .7s ease-in-out infinite; }
 .vc-wave i:nth-child(2) { animation-delay: .1s; } .vc-wave i:nth-child(3) { animation-delay: .2s; } .vc-wave i:nth-child(4) { animation-delay: .3s; } .vc-wave i:nth-child(5) { animation-delay: .15s; }
 @keyframes wave-bar { 50% { height: 18px; } }
-@media (prefers-reduced-motion: reduce) { .vc-wave i, .voice-card.hearing .vc-mic { animation: none; } @keyframes srow-wave { from { opacity: .6; } } }
+@media (prefers-reduced-motion: reduce) { .vc-wave i, .voice-card.hearing .vc-mic { animation: none; } }
 
 /* v2.2.1: karta „O aplikacji” = przycisk sprawdzania wersji */
 button.brand-card { width: 100%; text-align: left; color: inherit; font: inherit; }
@@ -798,18 +817,13 @@ html.kb-open .toast, html.kb-open body.has-rest .toast { bottom: calc(var(--kb) 
 .sheet > .sheet-head { position: sticky; top: 0; z-index: 3; background: var(--bg-elevated); margin: 0 -16px; padding: 0 16px 8px; box-shadow: 0 -8px 0 var(--bg-elevated); } /* cień zakrywa pas 8 px nad nagłówkiem (wypełnienie okna) */
 
 /* ---------- 2.3.0: ruch za palcem ---------- */
-.fly-title { position: fixed; z-index: 40; margin: 0; transform-origin: 0 0; pointer-events: none; color: var(--label); }
-#main.enter.fly { animation: rm-fade .3s var(--ease-out); }
+.fly-title { position: fixed; z-index: 26; margin: 0; transform-origin: 0 0; pointer-events: none; color: var(--label); }
 /* okno ściągnięte palcem — bez drugiego zjazdu */
 .overlay.closing.dragged .sheet { animation: none; }
 /* wstecz od krawędzi: poprzedni ekran pod spodem */
-html.swiping-back, html.swiping-back body { overflow-x: hidden; }
-html.swiping-back #main { position: relative; z-index: 1; background: var(--bg); min-height: 100vh; box-shadow: -10px 0 28px rgba(0, 0, 0, .7); }
-html.swiping-back #nav { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.back-under { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--bg); pointer-events: none; }
 .back-under::after { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--dim, 0)); }
+.bu-page { position: absolute; inset: 0; overflow: hidden; }
 .bu-page * { animation: none !important; transition: none !important; }
-.bu-page .nav { position: relative; }
 /* przenoszenie ćwiczeń */
 .excard > header { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .main.reordering .excard { transition: transform .2s var(--ease-drawer), box-shadow .2s var(--ease-out), background-color .2s; padding-bottom: 10px; }
@@ -839,19 +853,22 @@ html.swiping-back #nav { background: var(--bg); -webkit-backdrop-filter: none; b
 .list.reordering-rows { overflow: visible; }
 
 /* ---------- 2.4.0: karta pod oknem, menu z przycisku ---------- */
-html.behind #nav, html.behind #main { background: #232326; }
+html.behind #main { position: relative; }
+html.behind #nav, html.behind #main { background: none; }
+html.behind #nav::before, html.behind #main::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #232326; animation: rm-fade .3s linear; transition: opacity .2s linear; } /* karta szarzeje płynnie, nie w jednej klatce */
+html.behind #main::before { bottom: -100vh; } /* krótka strona — karta sięga do dołu */
+html.behind.rising #nav::before, html.behind.rising #main::before { opacity: 0; }
 html.behind #nav { -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom-color: transparent; clip-path: inset(var(--st, 0px) 0 0 0 round 14px 14px 0 0); }
-html.behind #main { box-shadow: 0 100vh 0 #232326; } /* krótka strona — karta sięga do dołu */
 .sheet:not(.actions) { box-shadow: 0 60px 0 var(--bg-elevated); } /* sprężyna może lekko przelecieć w górę — bez szpary pod oknem */
 #sheet-root .overlay.pop { background: rgba(0, 0, 0, .2); display: block; padding: 0; }
-.overlay.pop .sheet.actions { position: absolute; padding: 0; overflow-y: auto; border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); animation: menu-in .26s var(--ease-spring); }
+.overlay.pop .sheet.actions { position: absolute; padding: 0; overflow-y: auto; border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); animation: menu-in .22s var(--ease-drawer); }
 .overlay.pop .actions .grp { margin: 0; background: rgba(48, 48, 51, .98); }
 .overlay.pop .actions .grp:has(.cancel) { display: none; }
 .overlay.pop .actions .grp button { min-height: 46px; font-size: 17px; text-align: left; padding: 0 16px; color: var(--label); }
 .overlay.pop .actions .grp button.destructive { color: var(--red); }
-.overlay.pop.closing .sheet.actions { animation: menu-out .16s var(--ease-out) forwards; }
-@keyframes menu-in { from { opacity: 0; transform: scale(.3); } }
-@keyframes menu-out { to { opacity: 0; transform: scale(.6); } }
+.overlay.pop.closing .sheet.actions { animation: menu-out .13s var(--ease-out) forwards; }
+@keyframes menu-in { from { opacity: 0; transform: scale(.82); } }
+@keyframes menu-out { to { opacity: 0; transform: scale(.94); } }
 @media (prefers-reduced-motion: reduce) { @keyframes menu-in { from { opacity: 0; } } @keyframes menu-out { to { opacity: 0; } } }
 
 /* 2.4.0: świętowanie celu — karta na całym ekranie, stuknięcie zamyka */
@@ -982,8 +999,7 @@ button.slab:active { filter: brightness(1.3); }
 .b3-when .b3-hint { font-size: 13px; }
 .b3-stats { display: flex; align-items: stretch; margin: 4px -6px 2px; padding: 10px 2px; border-radius: 14px; background: rgba(118, 118, 128, .12); }
 .b3-stats .sep { width: 1px; flex: none; margin: 2px 0; background: var(--separator); }
-.b3-stat { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 0 10px; background: none; border: 0; color: inherit; font: inherit; text-align: left; transition: opacity 160ms var(--ease-out); }
-.b3-stat:active { opacity: .6; }
+.b3-stat { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 0 10px; background: none; border: 0; color: inherit; font: inherit; text-align: left; position: relative; }
 .b3-stat .k { font-size: 12px; color: var(--label-2); white-space: nowrap; }
 .b3-stat .v { font-family: var(--font-round); font-size: 22px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .b3-stat .v small { font-family: var(--font); font-size: 12px; font-weight: 500; color: var(--label-2); }
@@ -1040,7 +1056,6 @@ button.slab:active { filter: brightness(1.3); }
 .cal-bd svg { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1.5px #000); }
 .cal-bday { display: flex; align-items: center; gap: 12px; } .cal-bday span { flex: 1; } .cal-bday svg { width: 22px; height: 22px; stroke-width: 1.3; }
 .pcard { display: block; width: 100%; text-align: left; color: inherit; font: inherit; border: 0; padding: 12px 14px 12px 16px; }
-.pcard:active { opacity: .7; }
 .pc-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 .pc-t { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--label); }
 .pc-t svg { color: var(--accent); }
@@ -1089,7 +1104,7 @@ button.slab:active { filter: brightness(1.3); }
 .fact .k { font-size: 12.5px; color: var(--label-2); }
 .fact .v { font-family: var(--font-round); font-size: 21px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .fact .s { font-size: 12px; color: var(--label-2); line-height: 1.3; }
-#main.enter .fact { animation: push-in 420ms var(--ease-out) both; animation-delay: calc(var(--i) * 40ms + 100ms); }
+#main.enter .fact { animation: rise 420ms var(--ease-out) both; animation-delay: calc(var(--i) * 40ms + 100ms); }
 .yr-tab { padding: 6px 14px; }
 .yr-row { display: grid; grid-template-columns: 1.2fr repeat(var(--n), 1fr); align-items: center; min-height: 38px; border-bottom: .5px solid var(--separator); font-variant-numeric: tabular-nums; }
 .yr-row:last-child { border-bottom: 0; }
@@ -1107,7 +1122,7 @@ button.slab:active { filter: brightness(1.3); }
 /* Głębia tła: delikatne światło u góry ekranu (pod treścią, nie przewija się) */
 body { background: transparent; }
 body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(120% 55% at 50% -8%, rgba(120, 130, 150, .13), rgba(0, 0, 0, 0) 62%), radial-gradient(90% 40% at 100% 105%, rgba(212, 255, 59, .045), rgba(0, 0, 0, 0) 70%); }
+  background: var(--glow); }
 html.no-scroll .nav.bare { background: transparent; }
 .nav.bare.glass { background: #000; -webkit-backdrop-filter: none; backdrop-filter: none; } /* jak v2.0.17: bez rozmytego „ducha” tytułu pod paskiem stanu */ /* Ciało bez przewijania — światło tła widać aż do paska stanu */
 /* Pasek kart: kapsuła wybranej karty jeździ sprężyną; po przewinięciu w dół pasek maleje */
@@ -1121,29 +1136,34 @@ html.no-scroll .nav.bare { background: transparent; }
   background: rgba(36, 36, 40, .72); -webkit-backdrop-filter: saturate(190%) blur(24px); backdrop-filter: saturate(190%) blur(24px);
   box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .16), inset 0 0 0 .5px rgba(255, 255, 255, .07), 0 8px 24px rgba(0, 0, 0, .5);
   transition: transform .5s var(--spring), opacity .25s var(--ease-out); }
-.minibar .mb-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(48, 209, 88, .55); animation: mb-live 2s ease-out infinite; }
+.minibar .mb-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
 .minibar .mb-k { font-weight: 600; }
 .minibar .mb-t { color: var(--label-2); flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .minibar .mb-time { display: inline-flex; font-family: var(--font-round); font-variant-numeric: tabular-nums; color: var(--label); font-weight: 600; overflow: hidden; vertical-align: bottom; }
 .minibar svg.chev { flex: none; width: 8px; height: 14px; color: var(--label-3, #636366); }
 .minibar.in { animation: mb-in .5s var(--spring); }
 .minibar.out { opacity: 0; transform: translateY(16px) scale(.96); pointer-events: none; }
-.minibar:active { transform: scale(.97); }
 .dock.mini .minibar { transform: translateY(8px); }
 @keyframes mb-in { from { opacity: 0; transform: translateY(24px) scale(.94); } }
-@keyframes mb-live { 0% { box-shadow: 0 0 0 0 rgba(48, 209, 88, .55); } 70%, 100% { box-shadow: 0 0 0 7px rgba(48, 209, 88, 0); } }
 body.has-mini .main { padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 90px); }
 body.has-mini .toast { bottom: calc(var(--tb-b) + var(--tb-h) + 72px); }
 /* Cyfry jak licznik mechaniczny: zmieniona cyfra wjeżdża od dołu */
-.rd { display: inline-block; }
-.rd.roll { animation: rd-in .38s var(--spring); }
-@keyframes rd-in { from { transform: translateY(60%); opacity: .2; } }
-/* Przycisk pod palcem: poświata od miejsca dotyku, główny przycisk lekko pęcznieje */
-.press:not(.gold) { background-image: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, .15), rgba(255, 255, 255, 0) 72%); }
-.btn-primary.press { background-image: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 70%); box-shadow: 0 6px 22px rgba(212, 255, 59, .28); }
-.btn-primary { transition: transform .45s var(--spring), box-shadow .3s var(--ease-out); }
-.btn-primary.press, .btn-primary.press:active { transform: scale(1.03); opacity: 1; transition-duration: .25s; }
-#main.enter.tab.again > * { animation: rm-fade .22s var(--ease-out) both; animation-delay: 0ms; }
+.rd { display: inline-block; position: relative; white-space: pre; }
+.rd > i { display: inline-block; font-style: normal; }
+.rd.roll { clip-path: inset(.06em -1px); }
+.rd.roll > i { animation: rd-in .36s var(--spring); }
+.rd.roll::before { content: attr(data-o); position: absolute; inset: 0; text-align: center; animation: rd-out .36s var(--spring) both; }
+@keyframes rd-in { from { transform: translateY(calc(var(--ry, 1) * 90%)); } }
+@keyframes rd-out { to { transform: translateY(calc(var(--ry, 1) * -90%)); } }
+/* Naciśnięcie (BUILD 25, zastępuje pęcznienie i poświatę z 2.7.0): ugina się od razu, wraca bez sprężynowania (app.js → PRESS_SEL) */
+.btn, .row-btn, .chip, .pcard, .week-card, .ms-card, .b3-stat, .minibar { transition: scale .28s var(--ease-drawer), filter .2s linear, background-color .2s var(--ease-out), transform .5s var(--spring), opacity .25s var(--ease-out); }
+.press:not(.list-row) { scale: var(--ps, .97); filter: brightness(1.28); transition-duration: 70ms; }
+.btn-primary.press { filter: brightness(.86); }
+.list-row.press::after, .list-row.lit::after, .list-row.was::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgba(255, 255, 255, .1); pointer-events: none; }
+.list-row.was::after { animation: row-was .5s var(--ease-out) .16s both; }
+@keyframes row-was { to { opacity: 0; } }
+#main.calm.tab { animation: tab-in .26s var(--ease-out); }
+@keyframes tab-in { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 22px)); } }
 /* Serce przy tętnie: 4 uderzenia „lub-dub” w rytmie średniego tętna treningu, tylko gdy wiersz się pojawia */
 .hr-b { display: inline-flex; vertical-align: -1px; }
 .hr-b .ic-heart { transform-origin: 50% 60%; }
@@ -1159,9 +1179,9 @@ body.has-mini .toast { bottom: calc(var(--tb-b) + var(--tb-h) + 72px); }
 @media (prefers-reduced-motion: reduce) {
   .tab-pill, .tabbar, .tabbar button svg, .minibar, .btn-primary { transition: none; }
   .tabbar.mini { transform: none; }
+  #main.calm.tab { animation: rm-fade .2s linear; }
+  .press:not(.list-row) { scale: none; }
   .minibar.in { animation: rm-fade .2s; }
-  .minibar .mb-dot { animation: none; }
-  .rd.roll { animation: none; }
   #main.enter .hr-b .ic-heart, .overlay.fresh .hr-b .ic-heart { animation: none; }
 }
 
@@ -1261,7 +1281,7 @@ body.has-mini .toast { bottom: calc(var(--tb-b) + var(--tb-h) + 72px); }
 .ms-top em, .ms-sum em, .ms-case em { font-style: normal; font-size: 13px; line-height: 1.25; color: var(--label); text-align: center; }
 .ms-sum { display: grid; grid-template-columns: repeat(5, 1fr); } .ms-sum > span { gap: 4px; } .ms-sum b { margin-top: 4px; font-size: 20px; font-weight: 600; } .ms-sum em { color: var(--label-2); }
 .msr-set { display: flex; align-items: center; gap: 10px; margin: 0 -16px -2px; padding: 14px 16px 0; border-top: .5px solid var(--separator); } .msr-set span:not(.medal) { flex: 1; } .msr-set b { font-weight: 600; }
-.ms-case { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px 8px; } .ms-case button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-width: 0; } .ms-case em { margin-top: 8px; }
+.ms-case { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px 8px; } .ms-case button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-width: 0; } .ms-case em { margin-top: 8px; } .ms-case small { font-size: 12px; line-height: 1.25; color: var(--label-2); text-align: center; }
 .ms-case button:active .medal { transform: scale(.94); } .ms-case .medal { transition: transform 200ms var(--ease-out); }
 /* Ukryte osiągnięcia (eggs.js): przed zdobyciem tylko ciemny zarys */
 .ms-eh { display: flex; justify-content: space-between; } .ms-off { display: flex; justify-content: center; }
@@ -1288,7 +1308,7 @@ body.has-mini .toast { bottom: calc(var(--tb-b) + var(--tb-h) + 72px); }
 .row-btn { background: var(--fill-2); color: var(--label); } .cal-arrow, .nav-btn, .add-set, .warm-chip { color: var(--label); }
 .toast button, .eh-d b, .chip, .cal-today, .ex-hint .hint-go, .str-add, .yr-row .v:last-child { color: var(--label); } .eh-d b { color: var(--green); }
 .tabbar, .minibar { background: rgba(30, 30, 33, .97); } .nav.glass { background: rgba(10, 10, 11, .96); } /* Greg: napisy prześwitywały pod paskiem */
-.main::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--tabbar-h) + var(--safe-bottom) + 14px); background: linear-gradient(transparent, #000 62%); pointer-events: none; z-index: 5; }
+.dock::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--tabbar-h) + var(--safe-bottom) + 14px); background: linear-gradient(transparent, #000 62%); pointer-events: none; z-index: 5; }
 .rm-row { grid-template-columns: 96px 1fr auto; } .rm-n { white-space: nowrap; }
 .sum .tile { background: var(--fill); }
 .icon-btn, .rest-chip, .rest-chip svg, .ex-hint.tip .ic { color: var(--label-2); } .rest-chip { color: var(--label); }
@@ -1315,3 +1335,12 @@ body.has-mini .toast { bottom: calc(var(--tb-b) + var(--tb-h) + 72px); }
 .seg.wide::-webkit-scrollbar { display: none; }
 .seg.wide button { flex: 1 0 auto; padding: 0 12px; }
 @media (prefers-reduced-motion: reduce) { .bt img { animation: none; } .exg, .exg:active { transition: none; transform: none; } }
+/* BUILD 25: podsumowanie wjeżdża w całości (jedno wejście na okno), ożywają tylko liczby i mięśnie */
+.overlay.fresh .sum .stagger > *, .overlay.fresh .sum .stagger .rec > *, .overlay.fresh .sum.stagger > *, .overlay.fresh .sum .rec > * { animation: none !important; }
+.overlay .plates-kg .rd.roll > i { animation: rd-in .3s var(--ease-out) !important; }
+.overlay .plates-kg .rd.roll::before { animation: rd-out .3s var(--ease-out) both !important; }
+@media (prefers-reduced-motion: reduce) {
+  @keyframes ob-in { from { opacity: 0; } }
+  @keyframes stamp { from { opacity: 0; } }
+  .check:active { transform: none; }
+}

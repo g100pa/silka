@@ -1,5 +1,5 @@
 // Siłka — mapa ciała i szacowanie regeneracji partii mięśni.
-// Znacznik wgrania: 3.0.0-18 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-25 (sprawdza go sw.js).
 // Model (szacunek, nie diagnoza): każda seria robocza daje „obciążenie” partii — więcej, gdy ciężar jest bliżej
 // Twojego rekordu (szac. 1RM); ćwiczenia wielostawowe liczą się mocniej niż izolowane; mięśnie pomocnicze dostają
 // część obciążenia. Czas regeneracji = czas bazowy partii × mnożnik zależny od obciążenia (z niedoregenerowaniem
@@ -30,13 +30,13 @@ function setIntensity(s, e, best) {
 // interwały ×1,5 (szybciej = mocniej). Limit 2,9 na trening: sam bieg daje najwyżej pomarańczowy (od ok. 8 km), nie czerwony.
 // Sam czas bez dystansu → ok. 6 min/km.
 const RUN_SEC = { 'Łydki': 1, 'Przód uda': 0.8, 'Tył uda': 0.6, 'Pośladki': 0.6 };
-const RUN_F = { 'run-intervals': 1.5, swim: 4 }; // v2.0.18: 1 km pływania ≈ 4 km biegu
+const RUN_F = { 'run-intervals': 1.5, swim: 4, bike: 0.3 }; // v2.0.18: 1 km pływania ≈ 4 km biegu
 // v2.0.19: kardio na czas / dystans (rower, orbitrek, skakanka, wioślarz) — obciążenie z minut, nie z liczby serii:
 // ok. 25 min ≈ 1 ciężka seria głównej partii, limit jak przy biegu. Wioślarz: ok. 250 m/min.
-const CARDIO_F = { 'jump-rope': 1.5, 'elliptical': 0.8 };
+const CARDIO_F = { 'jump-rope': 1.5, 'elliptical': 0.8, stairs: 1.3 };
 function cardioLoad(it, e) {
   let min = 0;
-  for (const s of it.sets) if (!s.warm && setValid(s, e.type)) min += e.type === 'time' ? s.t / 60 : (s.d || 0) / 250;
+  for (const s of it.sets) if (!s.warm && setValid(s, e.type)) min += e.type === 'time' ? s.t / 60 : e.type === 'floors' ? (s.t > 0 ? s.t / 60 : s.r / 8) : (s.d || 0) / 250;
   return Math.min(2.9, (min / 25) * (CARDIO_F[e.id] || 1));
 }
 // v2.0.19: własne ćwiczenia z grupą bez sylwetki — rozkład zastępczy (wcześniej nie liczyły się wcale).
@@ -46,7 +46,7 @@ const GROUP_SEC = {
 };
 function runLoad(it, e) {
   let km = 0;
-  for (const s of it.sets) if (!s.warm && setValid(s, e.type)) km += s.d > 0 ? s.d / 1000 : s.t / (e.type === 'swim' ? 1500 : 360); // sam czas: bieg ok. 6 min/km, pływanie ok. 2:30/100 m
+  for (const s of it.sets) if (!s.warm && setValid(s, e.type)) km += s.d > 0 ? s.d / 1000 : s.t / (e.type === 'swim' ? 1500 : e.type === 'ride' ? 180 : 360); // sam czas: bieg ok. 6 min/km, pływanie ok. 2:30/100 m
   return Math.min(2.9, (km / 4) * (RUN_F[e.id] || 1));
 }
 // Obciążenie partii w jednym treningu: { Klatka: 6.2, Triceps: 3.1, … } (jednostka ≈ ciężka seria robocza).
@@ -119,7 +119,7 @@ function workoutLoads(w, cache) {
       continue;
     }
     const sec = e.sec || GROUP_SEC[e.group] || {};
-    if (e.group === 'Kardio' && (e.type === 'time' || e.type === 'dist')) {
+    if (e.group === 'Kardio' && (e.type === 'time' || e.type === 'dist' || e.type === 'floors')) {
       const load = cardioLoad(it, e);
       if (load) for (const [g, f] of Object.entries(sec)) if (RECOVERY_H[g]) L[g] = (L[g] || 0) + load * f;
       continue;
@@ -398,8 +398,9 @@ function bestText(e) {
   if (e.type === 'wr' && rec.maxr) return `Najwięcej ${setLong(rec.maxr.s, 'wr')}`;
   if (e.type === 'bw' && rec.maxr) return `Najwięcej ${fmt(rec.maxr.v, 0)} powt.${rec.maxw ? ` · max +${fmt(rec.maxw.v, 1)} kg` : ''}`;
   if (e.type === 'time' && rec.maxt) return `Najdłużej ${fmtTime(rec.maxt.v)}`;
+  if (e.type === 'floors' && rec.fl) return `Najwięcej ${floorsN(rec.fl.v)}`;
   if (e.type === 'dist' && rec.maxd) return `Najdalej ${fmt(rec.maxd.v, 0)} m`;
-  if (RUNLIKE[e.type] && rec.maxd) return `Najdalej ${fmtDist(rec.maxd.v)}${rec.pace ? ` · tempo ${fmtPace(rec.pace.v, e.type)}` : ''}`;
+  if (RUNLIKE[e.type] && rec.maxd) return `Najdalej ${fmtDist(rec.maxd.v)}${rec.pace ? ` · tempo ${fmtPace(rec.pace.v, e.type)}` : rec.spd ? ` · śr. ${fmtVal(rec.spd.v, 'kmh')}` : ''}`;
   return '';
 }
 
@@ -486,6 +487,6 @@ Object.assign(ACTIONS, {
     card.querySelector('.b3-under').innerHTML = b3Under(meas);
     Body3D.mode(m, measTags());
   },
-  goWorkout() { leaveEdit(nav.stacks.workout, () => { nav.tab = 'workout'; nav.stacks.workout = []; render(true); }); },
+  goWorkout(d, el) { leaveEdit(nav.stacks.workout, () => growFrom(el, () => { nav.tab = 'workout'; nav.stacks.workout = []; render(true); })); }, // mini-pasek otwiera się w trening
   startFromBody(d, el) { nav.tab = 'workout'; nav.stacks.workout = []; ACTIONS.start({}, el); },
 });

@@ -1,4 +1,4 @@
-// Znacznik wgrania: 3.0.0-17 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-25 (sprawdza go sw.js).
 // Siłka 3.0.0 — ukryte osiągnięcia: poza rangami, każde z własnym grawerem w ciemnej stali.
 // Nazwa i warunek są niewidoczne do zdobycia; w gablocie widać tylko ciemny zarys. Opis = fakt, bez żartów.
 // Rysunki to SVG (−310…310); do natywnej trafiają jako PNG: `swift tools/export_eggs.swift`.
@@ -12,11 +12,13 @@ function fullMoonNear(t) {
   return [k0 - 1, k0, k0 + 1].map(at).sort((a, b) => Math.abs(a - t) - Math.abs(b - t))[0];
 }
 const EGG_REP_M = 0.5; // droga ciężaru w jednym powtórzeniu (m) — do Everestu
+const EGG_FLOOR_M = 3; // wysokość piętra (m) — do stratosfery
 const EGGS = [ // [klucz, nazwa, opis, warunek(c)] — c = stan po treningu (eggScan)
   ['orbit', 'Dookoła Ziemi', '93 minuty treningu · tyle trwa okrążenie Ziemi przez stację ISS', (c) => c.min >= 93 && c.busy],
   ['moon', 'Lot na Księżyc', '76 godzin treningów · tyle leciał tam Apollo 11', (c) => c.hours >= 76],
   ['sun', 'Dookoła Słońca', 'rok od pierwszego treningu', (c) => c.days >= 365],
   ['everest', 'Everest', '8849 m w górę · po pół metra na powtórzenie', (c) => c.reps * EGG_REP_M >= 8849],
+  ['strato', 'Stratosfera', '39 km w górę po schodach · z takiej wysokości skoczył Felix Baumgartner', (c) => c.floors * EGG_FLOOR_M >= 39000],
   ['marathon', 'Z Maratonu do Aten', '42,195 km biegu w jednym miesiącu', (c) => c.kmMonth >= 42.195],
   ['channel', 'La Manche', '33 km pływania · najwęższe miejsce kanału', (c) => c.swim >= 33],
   ['eiffel', 'Wieża Eiffla', '7300 t łącznie · tyle waży jej żelazna konstrukcja', (c) => c.vol >= 7300],
@@ -38,7 +40,7 @@ const EGGS = [ // [klucz, nazwa, opis, warunek(c)] — c = stan po treningu (egg
 /// Jedno przejście przez historię: klucz → dzień zdobycia.
 function eggScan() {
   const got = new Map(), ws = msLog(), km = new Map();
-  const c = { hours: 0, reps: 0, vol: 0, swim: 0 }; let prev = null;
+  const c = { hours: 0, reps: 0, vol: 0, swim: 0, floors: 0 }; let prev = null;
   for (const w of ws) {
     const d = new Date(w.start), iso = isoOf(w.start), mo = iso.slice(0, 7);
     c.min = wDur(w) / 60e3; c.hours += c.min / 60; c.h = d.getHours(); c.md = iso.slice(5); c.fri13 = d.getDay() === 5 && d.getDate() === 13;
@@ -50,14 +52,15 @@ function eggScan() {
       const type = itemType(it), L = strLift(it.exId), pull = it.exId === 'pull-up' || it.exId === 'chin-up'; let run = 0, last = null;
       for (const x of it.sets) {
         if (type === 'swim' && x.d > 0) c.swim += x.d / 1000;
-        if (!working(x, type) || !(x.r > 0)) continue;
+        if (type === 'floors' && x.r > 0) c.floors += x.r;
+        if (type === 'floors' || !working(x, type) || !(x.r > 0)) continue; // piętra to nie powtórzenia
         c.wReps += x.r; if (pull) c.wPull += x.r;
         if (type !== 'wr') continue;
         if (L && L[0] === 'bp') c.bench = Math.max(c.bench, x.w);
         run = last && x.w > last.w && x.r < last.r ? run + 1 : 1; last = x; if (run >= 4) c.pyramid = true;
       }
     }
-    c.reps += c.wReps; c.busy = wStats(w).sets >= 5 || wRun(w).m > 0 || w.items.some((it) => itemType(it) === 'swim'); // nie: pusty trening zostawiony włączony
+    c.reps += c.wReps; c.busy = wStats(w).sets >= 5 || wRun(w).m > 0 || w.items.some((it) => ['swim', 'ride', 'floors'].includes(itemType(it))); // nie: pusty trening zostawiony włączony
     for (const [k, , , ok] of EGGS) if (!got.has(k) && ok(c)) got.set(k, w.start);
   }
   return got;
@@ -69,7 +72,7 @@ const eggsGot = () => {
   if (out.length === EGGS.length) out.push(one(Math.max(...g.values()), 'all', 'Wszystkie ukryte', `${EGGS.length} z ${EGGS.length}`)); // nagroda za komplet
   return out;
 };
-const eggsList = () => eggsGot().sort((a, b) => (b.v === 'all') - (a.v === 'all') || b.t - a.t); // do gabloty: komplet pierwszy, potem najnowsze
+const eggsList = () => msTimed(eggsGot()).sort((a, b) => (b.v === 'all') - (a.v === 'all') || b.t - a.t); // do gabloty: komplet pierwszy, potem najnowsze
 
 // ---------- Rysunki ----------
 // Grawer w ciemnej stali (Greg, 2026-12-22): jeden metal, bez kolorów; `mid` = głębsza warstwa, `hi` = jaśniejsza, `cut` = wycięcie.
@@ -79,6 +82,8 @@ const EGG_ART = (() => {
     all: { mid: `<circle r="37"/>`, hi: `<circle r="199"/><circle class="cut" r="73"/><path class="cut" d="M-63.5 -142.1A155.6 155.6 0 0 1 63.5 -142.1A15.5 15.5 0 0 1 50.8 -113.8A124.6 124.6 0 0 0 -50.8 -113.8A15.5 15.5 0 0 1 -63.5 -142.1Z"/><path class="cut" d="M154.8 16.1A155.6 155.6 0 0 1 91.3 126.0A15.5 15.5 0 0 1 73.1 100.9A124.6 124.6 0 0 0 124.0 12.9A15.5 15.5 0 0 1 154.8 16.1Z"/><path class="cut" d="M-91.3 126.0A155.6 155.6 0 0 1 -154.8 16.1A15.5 15.5 0 0 1 -124.0 12.9A124.6 124.6 0 0 0 -73.1 100.9A15.5 15.5 0 0 1 -91.3 126.0Z"/>` },
     everest: { mid: `<path d="M-64 -14 L-33 18 L-14 -8 L8 36 L31 0 L52 30 L88 -4 L184 126 L-168 126 Z"/>`,
       hi: `<path d="M10 -122 L81 -15 L51 13 L29 -18 L8 18 L-14 -26 L-33 1 L-57 -25 Z"/><path d="M5 -196 L13 -196 L72 -174 L14 -152 L14 -126 L5 -126 Z"/>` },
+    strato: { mid: `<path d="M-138.8 142.6A330 330 0 0 1 138.8 142.6A199 199 0 0 1 -138.8 142.6Z"/>`,
+      hi: `<path d="M-60 -2C-70 -38 -138 -62 -138 -120A76 76 0 0 1 14 -120C14 -62 -54 -38 -64 -2Z"/><path class="cut" d="M-64 -30C-74 -58 -96 -80 -96 -120C-96 -148 -88 -168 -78 -180C-82 -162 -85 -144 -85 -120C-85 -82 -70 -56 -64 -30Z"/><path class="cut" d="M-60 -30C-50 -58 -28 -80 -28 -120C-28 -148 -36 -168 -46 -180C-42 -162 -39 -144 -39 -120C-39 -82 -54 -56 -60 -30Z"/><path fill="none" stroke="#fff" stroke-width="5" d="M-62 -4L-62 40"/><path d="M-73 38Q-72 34 -68 34L-56 34Q-52 34 -51 38L-42 68Q-41 74 -47 74L-77 74Q-83 74 -82 68Z"/><g transform="translate(94 6) rotate(150) scale(1.3)"><circle cx="0" cy="-53" r="13"/><path d="M-17 -35Q0 -40 17 -35L13 14L-13 14Z"/><path fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M-15 -30L-34 -4L-38 22M15 -30L34 -4L38 22"/><path fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" d="M-7 12L-10 42L-17 66M7 12L10 42L17 66"/></g>` },
     fire: `<polygon points="-24.0,-34.0 -94.0,-184.0 0.0,-134.0 94.0,-184.0 24.0,-34.0"/><polygon points="34.0,-24.0 184.0,-94.0 134.0,-0.0 184.0,94.0 34.0,24.0"/><polygon points="24.0,34.0 94.0,184.0 0.0,134.0 -94.0,184.0 -24.0,34.0"/><polygon points="-34.0,24.0 -184.0,94.0 -134.0,0.0 -184.0,-94.0 -34.0,-24.0"/><circle r="98" class="cut"/><circle r="86"/><g transform="scale(1.24) translate(0 -1)"><path class="cut" d="M5 -58 C9 -34 41 -18 43 15 C44 40 25 56 0 56 C-25 56 -43 39 -41 14 C-40 -3 -30 -12 -26 -27 C-18 -20 -14 -12 -13 -4 C-3 -17 5 -36 5 -58 Z"/><path d="M3 2 C6 16 19 22 19 36 C19 47 10 51 0 51 C-10 51 -19 45 -19 34 C-19 26 -14 21 -11 13 C-7 17 -4 20 -3 25 C1 18 3 12 3 2 Z"/></g>`,
     moon: { mid: `<circle cx="-36" cy="42" r="140"/><circle class="cut" cx="-108" cy="4" r="24"/><circle class="cut" cx="-46" cy="112" r="32"/><circle class="cut" cx="-122" cy="82" r="13"/><circle class="cut" cx="38" cy="112" r="17"/><circle class="cut" cx="-44" cy="44" r="13"/><g transform="translate(66 -64) rotate(42)"><path class="cut" stroke-width="34" d="M0 -122 C22 -96 31 -62 31 -24 C48 10 66 50 60 90 L20 76 L0 112 L-20 76 L-60 90 C-66 50 -48 10 -31 -24 C-31 -62 -22 -96 0 -122 Z"/></g>`,
       hi: `<g transform="translate(66 -64) rotate(42)"><path d="M0 -122 C22 -96 31 -62 31 -24 C31 10 26 38 19 58 L-19 58 C-26 38 -31 10 -31 -24 C-31 -62 -22 -96 0 -122 Z"/><circle class="cut" cx="0" cy="-42" r="12"/><path d="M-37 2 C-35 24 -31 44 -26 60 L-58 88 C-62 52 -56 24 -37 2 Z"/><path d="M37 2 C35 24 31 44 26 60 L58 88 C62 52 56 24 37 2 Z"/><path d="M-14 68 L14 68 L0 112 Z"/></g>` },
