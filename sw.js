@@ -4,7 +4,7 @@
 const VERSION = '3.0.0';
 // BUILD: ukryty numer wgrania. Greg nie chce dopisków do wersji (2026-12-11) — gdy poprawka idzie pod tym samym
 // numerem, podbij BUILD (tu i w app.js). Inaczej sw.js się nie zmienia i iPhone zostaje na starych plikach.
-const BUILD = 19;
+const BUILD = 21;
 const CACHE = 'greg-gym-' + VERSION + '-' + BUILD;
 const FILES = [
   './',
@@ -20,6 +20,8 @@ const FILES = [
   './medal.js', './eggs.js',
   './figure.bin',
   './voice.js',
+  // BUILD 21: sprzęt 3D (folder gear)
+  ...('b2500 b2000 b1500 b1000 b500 bar c250 c125 c50 c25 clamp s2500 s2000 s1500 s1000 s500 chb chf hb2500 hb2000 hb1500 hb1000 hb500 hc250 hc125 hc50 hc25 hs2500 hs2000 hs1500 hs1000 hs500 k4 k6 k8 k10 k12 k14 k16 k18 k20 k22 k24 k26 k28 k32 k36 k40 k44 k48 d10 d20 d30 d40 d50 d60 d70 d80 d90 d100 d125 d150 d175 d200 d225 d250 d275 d300 d325 d350 d375 d400 d425 d450 d475 d500 g5 g10 g15 g20 g25 g35 r0 r1 ra rf rh rp mk md mg').split(' ').map((k) => `./gear/${k}.webp`),
   './manifest.webmanifest',
   './icons/icon-180.png',
   './icons/icon-192.png',
@@ -30,7 +32,7 @@ const FILES = [
 const MARKS = {
   './': '3.0.0-19',
   './index.html': '3.0.0-19',
-  './app.css': '3.0.0-19',
+  './app.css': '3.0.0-21',
   './app.js': `const BUILD = ${BUILD};`,
   './body.js': '3.0.0-18',
   './body3d.js': '3.0.0-18',

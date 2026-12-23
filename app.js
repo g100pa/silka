@@ -3,7 +3,7 @@
 'use strict';
 
 const VERSION = '3.0.0';
-const BUILD = 19; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const BUILD = 21; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -1193,15 +1193,33 @@ const dbCap = (exId) => (dbOf(exId) ? DB_MAX : Infinity);
 const STACK_SHOW = 9, STACK_MAX = 300;
 const stepOf = (exId) => S.stack[exId] || 5;
 const stackSign = (exId) => (exId === 'assisted-pull-up' ? -1 : 1); // asysta zapisywana na minusie
+const ST_P = 33.8, ST_LIFT = 14, ST_Y = 58; // odstęp sztabek, uniesienie, środek pierwszej (punkty; 940 na metr)
+let stPrev = null;
+const stImg = (k, ex = '') => { const [x, y, w, h] = GEAR_IMG[k]; return `<img class="st-i" src="gear/${k}.webp" alt="" style="left:${n2(x / 3)}px;top:${n2(y / 3)}px;width:${n2(w / 3)}px;height:${n2(h / 3)}px${ex}">`; };
 function stackHtml(kg, step) {
-  const pin = kg > 0 ? Math.floor(kg / step + 1e-9) * step : 0, add = Math.round((kg - pin) * 100) / 100;
-  const first = Math.max(1, Math.min(Math.round(pin / step) - 4, Math.floor(STACK_MAX / step) - STACK_SHOW + 1));
-  const bricks = Array.from({ length: STACK_SHOW }, (_, k) => {
-    const v = (first + k) * step;
-    return `<button class="brick${v === pin ? ' pin' : v < pin ? ' up' : ''}" data-a="stackPick" data-v="${v}" aria-pressed="${v === pin}" aria-label="${fmt(v, 2)} kg"><i aria-hidden="true"></i><span><b>${fmt(v, 2)}</b> kg</span></button>`;
-  }).join('');
+  gearWarm(/^r/);
+  const pin = kg > 0 ? Math.floor(kg / step + 1e-9) * step : 0, add = Math.round((kg - pin) * 100) / 100, max = Math.floor(STACK_MAX / step), at = Math.min(max, Math.round(pin / step));
+  const first = Math.max(1, Math.min(at - 4, max - STACK_SHOW + 1));
+  const mk = (at, first, ad) => (n) => ST_Y + (n - first) * ST_P - (n <= at || (!at && ad && n === 1) ? ST_LIFT : 0), y = mk(at, first, add);
+  // ruch: kołek wychodzi, przejeżdża i wchodzi, dopiero potem sztabki się unoszą albo opadają
+  const live = typeof document !== 'undefined' && document.querySelector('#sheet-root .stack3d'), was = live && stPrev && stPrev.step === step && Math.abs(stPrev.first - first) < 25 ? stPrev : null, y0 = was ? mk(was.at, was.first, was.add) : y;
+  stPrev = { step, at, first, add };
+  const mv = (n) => { const d = n2(y0(n) - y(n)); return d ? ` st-mv" style="--dy:${d}px;` : '" style="'; };
+  let b = '';
+  const from1 = was ? Math.min(first, was.first) : first, to1 = (was ? Math.max(first, was.first) : first) + STACK_SHOW; // także sztabki, które właśnie odjeżdżają
+  for (let n = Math.max(1, from1 - 1); n <= Math.min(max, to1); n++) {
+    const up = n <= at || (!at && add > 0 && n === 1), v = n * step, inWin = n >= first && n < first + STACK_SHOW, body = `${stImg(up ? 'r1' : 'r0')}<b>${fmt(v, 2)}</b>`, pos = `top:${n2(y(n))}px;z-index:${60 - (n - from1)}`;
+    b += inWin ? `<button class="slab${up ? ' up' : ''}${mv(n)}${pos}" data-a="stackPick" data-v="${v}" aria-pressed="${n === at}" aria-label="${fmt(v, 2)} kg">${body}</button>` : `<span class="slab${mv(n)}${pos}" aria-hidden="true">${body}</span>`;
+  }
+  if (from1 === 1) b += `<span class="slab${mv(1)}top:${n2(y(1))}px;z-index:61" aria-hidden="true">${stImg('rh')}</span>`;
+  const on = Math.max(1, at);
+  if (add) b += `<span class="slab st-add${was && was.add ? '' : ' in'}${mv(on)}top:${n2(y(on))}px;z-index:62" aria-hidden="true">${stImg('ra')}<em>${fmt(add, 2)}</em></span>`;
+  if (at) {
+    const from = was && was.at ? n2(y0(was.at) - y0(at)) : null; // droga kołka po jeszcze nieruszonych sztabkach
+    b += `<span class="slab${mv(at)}top:${n2(y(at))}px;z-index:63" aria-hidden="true"><i class="st-pin${from ? ' go' : was && !was.at ? ' in' : ''}" style="--dp:${from || 0}px">${stImg('rp')}</i></span>`;
+  }
   const txt = pin && add ? `Kołek ${fmt(pin, 2)} kg + dokładka ${fmt(add, 2)} kg` : pin ? `Kołek na ${fmt(pin, 2)} kg` : add ? `Sama dokładka ${fmt(add, 2)} kg` : 'Dotknij sztabkę';
-  return `<div class="stack">${add ? `<div class="stack-add">+${fmt(add, 2)} kg</div>` : ''}${bricks}</div>
+  return `<div class="stack3d" style="height:${n2(ST_Y + (STACK_SHOW - 1) * ST_P + 36)}px"><div class="st-in"><span class="st-frame">${stImg('rf', ';top:0;height:100%')}</span>${b}</div></div>
     <p class="center small muted">${txt}</p>
     <div class="stack-nudge"><button class="btn btn-tinted" data-a="stackNudge" data-v="-2.5">− 2,5 kg</button><button class="btn btn-tinted" data-a="stackNudge" data-v="2.5">+ 2,5 kg</button></div>`;
 }
@@ -1311,120 +1329,112 @@ function textW(str, size, ls) {
 }
 const plateFs = (p) => n1((6 + PLATE_FACE[p][0] * 0.2) * 1.38); // v1.12.4 (Greg): napis rośnie z talerzem; v2.0.3: krój wąski → o 12% większy
 const plateKgFs = (p) => n1(Math.max(6, (3 + PLATE_FACE[p][0] * 0.1) * 1.1));
-// v2.0.3 (Greg: „realistycznie, nie nałożony napis”): krój jak na talerzach (wąski, gruby) — wbudowany w iPhone'a, bez pobierania.
-const GEAR_FONT = `font-family="'DIN Condensed','Avenir Next Condensed','Arial Narrow',sans-serif" font-weight="700"`;
-const shadeCol = (hex, k) => '#' + [1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('');
-// Wspólne gradienty i faktury rysunków sprzętu (stal, guma, połysk, radełko, cień).
-function gearDefs() {
-  return `<defs>
-    <radialGradient id="gg-steel" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#f2f2f7"/><stop offset=".55" stop-color="#c7c7cc"/><stop offset="1" stop-color="#8e8e93"/></radialGradient>
-    <linearGradient id="gg-cyl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#55555a"/><stop offset=".28" stop-color="#d8d8de"/><stop offset=".45" stop-color="#f7f7fa"/><stop offset=".72" stop-color="#9a9aa0"/><stop offset="1" stop-color="#3e3e42"/></linearGradient>
-    <radialGradient id="gg-shade" cx="34%" cy="28%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".34"/></radialGradient>
-    <linearGradient id="gg-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
-    <radialGradient id="gg-gloss"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-    <linearGradient id="gg-gloss-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".28" stop-color="#fff" stop-opacity=".2"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <pattern id="gg-knurl" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V2.6M0 0H2.6" stroke="#000" stroke-opacity=".5" stroke-width=".7"/></pattern>
-    <filter id="gg-grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.1 0 0 0 -.52" result="a"/><feComposite in="a" in2="SourceGraphic" operator="in"/></filter>
-    <filter id="gg-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter>
-    <linearGradient id="gg-fadeg" x1="0" y1="0" x2="1" y2="0"><stop offset=".01" stop-color="#000"/><stop offset=".09" stop-color="#fff"/></linearGradient>
-    <linearGradient id="gg-fadev" x1="0" y1="0" x2="0" y2="1"><stop offset=".1" stop-color="#000"/><stop offset=".26" stop-color="#fff"/></linearGradient>
-    <linearGradient id="gg-bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2b2e"/><stop offset=".1" stop-color="#76767c"/><stop offset=".24" stop-color="#f7f7fa"/><stop offset=".33" stop-color="#dcdce2"/><stop offset=".52" stop-color="#9a9aa0"/><stop offset=".72" stop-color="#56565b"/><stop offset=".87" stop-color="#86868c"/><stop offset="1" stop-color="#2a2a2d"/></linearGradient>
-    <linearGradient id="gg-wire" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f4f7"/><stop offset=".45" stop-color="#a8a8ae"/><stop offset="1" stop-color="#55555a"/></linearGradient>
-    <linearGradient id="gg-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".4" stop-color="#000" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
-    <linearGradient id="gg-bevel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a4a4e"/><stop offset="1" stop-color="#f2f2f5"/></linearGradient>
-    <radialGradient id="gg-turn" cx="45%" cy="40%" r="65%"><stop offset="0" stop-color="#d4d4d9"/><stop offset=".6" stop-color="#b4b4ba"/><stop offset="1" stop-color="#94949a"/></radialGradient>
-    <radialGradient id="gg-matte" cx="30%" cy="22%" r="85%"><stop offset="0" stop-color="#fff" stop-opacity=".15"/><stop offset=".4" stop-color="#fff" stop-opacity=".04"/><stop offset=".62" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".34"/></radialGradient>
-    <radialGradient id="gg-paint" cx="32%" cy="20%" r="88%"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".28" stop-color="#fff" stop-opacity=".1"/><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".36"/></radialGradient>
-    <radialGradient id="gg-hole" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".75"/></radialGradient>
-    <radialGradient id="gg-deep" cx="55%" cy="55%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".8"/><stop offset=".6" stop-color="#000" stop-opacity=".5"/><stop offset="1" stop-color="#000" stop-opacity=".7"/></radialGradient>
-    <pattern id="gg-lathe" width="2.4" height="4" patternUnits="userSpaceOnUse"><path d="M.4 0V4" stroke="#000" stroke-opacity=".15" stroke-width=".4"/><path d="M1 0V4" stroke="#fff" stroke-opacity=".12" stroke-width=".3"/></pattern>
-    <filter id="gg-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.6"/></filter>
-  </defs>`;
+// 3.0.0 BUILD 20 (Greg: „dlaczego sprzęt jest dalej starej jakości”): gryf z talerzami z obrazów modeli 3D natywnej Siłki (`gear/`, `tools/export_web_gear.sh`).
+// Obrazy są bez perspektywy, więc część przesunięta wzdłuż gryfu o x metrów leży na ekranie dokładnie x · GX. Położenie: [lewo, góra, szer., wys.]
+// względem środka części, w pikselach (3 na punkt).
+const GEAR_IMG = {
+  b2500: [-218, -299, 435, 598], b2000: [-214, -299, 428, 598], b1500: [-209, -298, 417, 596], b1000: [-204, -297, 407, 594], b500: [-200, -296, 400, 592], bar: [-552, -124, 995, 239], c250: [-89, -126, 177, 252], c125: [-74, -106, 148, 212], c50: [-60, -87, 120, 174], c25: [-51, -76, 102, 151], clamp: [-38, -44, 86, 231], s2500: [-202, -296, 403, 592], s2000: [-200, -296, 399, 592], s1500: [-198, -296, 395, 591], s1000: [-146, -214, 291, 428], s500: [-104, -151, 208, 302],
+  chb: [-21, -591, 30, 583], chf: [-12, -587, 33, 579], hb2500: [-272, -299, 544, 598], hb2000: [-270, -299, 539, 598], hb1500: [-266, -298, 532, 596], hb1000: [-263, -297, 525, 594], hb500: [-260, -296, 520, 592], hc250: [-113, -126, 226, 252], hc125: [-95, -106, 189, 212], hc50: [-77, -88, 154, 176], hc25: [-66, -76, 132, 152], hs2500: [-262, -297, 523, 594], hs2000: [-260, -296, 519, 592], hs1500: [-258, -296, 516, 592], hs1000: [-189, -214, 377, 428], hs500: [-134, -151, 267, 302],
+  k4: [-230, -214, 459, 486], k6: [-247, -222, 493, 508], k8: [-353, -277, 703, 654], k10: [-353, -277, 703, 654], k12: [-353, -277, 703, 654], k14: [-353, -277, 703, 654], k16: [-353, -277, 703, 654], k18: [-304, -249, 606, 582], k20: [-353, -277, 703, 654], k22: [-316, -255, 630, 598], k24: [-353, -277, 703, 654], k26: [-326, -261, 650, 613], k28: [-353, -277, 703, 654], k32: [-353, -277, 703, 654], k36: [-353, -277, 703, 654], k40: [-353, -277, 703, 654], k44: [-353, -277, 703, 654], k48: [-353, -277, 703, 654],
+  d10: [-254, -101, 517, 216], d20: [-283, -120, 577, 258], d30: [-304, -133, 619, 288], d40: [-320, -144, 652, 312], d50: [-334, -152, 680, 331], d60: [-346, -160, 705, 349], d70: [-356, -167, 726, 365], d80: [-366, -173, 746, 379], d90: [-375, -179, 765, 392], d100: [-384, -184, 783, 404], d125: [-402, -196, 820, 432], d150: [-418, -206, 854, 455], d175: [-433, -215, 884, 476], d200: [-446, -223, 911, 495], d225: [-458, -231, 936, 514], d250: [-469, -238, 959, 530], d275: [-480, -245, 981, 546], d300: [-490, -251, 1002, 561], d325: [-499, -257, 1021, 575], d350: [-508, -262, 1039, 588], d375: [-516, -268, 1056, 601], d400: [-524, -273, 1073, 613], d425: [-532, -277, 1089, 624], d450: [-540, -282, 1105, 635], d475: [-547, -287, 1120, 647], d500: [-553, -291, 1133, 657],
+  g5: [-456, -86, 924, 289], g10: [-459, -88, 931, 294], g15: [-463, -93, 938, 301], g20: [-467, -104, 947, 315], g25: [-474, -120, 961, 336], g35: [-481, -136, 975, 357],
+  r0: [-375, -243, 805, 300], r1: [-375, -243, 805, 300], ra: [-89, -39, 171, 82], rf: [-457, -12, 991, 24], rh: [-76, -366, 207, 311], rp: [-53, -34, 83, 83] };
+const GEAR_U = 440, GX = [0.7729 * GEAR_U, 0.1505 * GEAR_U]; // punkty na metr; kierunek gryfu na ekranie
+const GEAR_SL = 0.415, GEAR_SR = 0.0252, GEAR_W = 343, GEAR_H = 226; // tuleja: długość, promień; rysunek
+const GEAR_T = { s: { 25: [0.225, 0.027], 20: [0.225, 0.022], 15: [0.225, 0.018], 10: [0.1625, 0.019], 5: [0.114, 0.017] }, // [promień, grubość] w metrach
+  b: { 25: [0.225, 0.06], 20: [0.225, 0.053], 15: [0.225, 0.043], 10: [0.225, 0.033], 5: [0.225, 0.026] },
+  c: { 2.5: [0.095, 0.017], 1.25: [0.08, 0.013], 0.5: [0.066, 0.008], 0.25: [0.057, 0.006] } };
+const gearKey = (p, bump) => (p < 5 ? 'c' : bump ? 'b' : 's');
+const n2 = (v) => Math.round(v * 100) / 100;
+const gearAt = (x) => `translate(${n2(x * GX[0])} ${n2(x * GX[1])})`;
+const gearImg = (k, ex = '') => { const [x, y, w, h] = GEAR_IMG[k]; return `<image href="gear/${k}.webp" x="${n2(x / 3)}" y="${n2(y / 3)}" width="${n2(w / 3)}" height="${n2(h / 3)}"${ex}/>`; };
+// okrąg w płaszczyźnie talerza (promień w metrach), widziany kamerą obrazów
+const gearCirc = (r, ex = '', dy = 0) => `<circle r="${n2(r * GEAR_U)}" transform="translate(0 ${dy}) matrix(-.6346 .1833 0 -.9714 0 0)"${ex}/>`;
+const gearKept = {}; let gearCam = ''; // obrazy trzymane w pamięci, żeby talerze nie mrugały przy każdym stuknięciu; ostatni kadr
+function gearWarm(re) { // re = które obrazy; gryf i pas rozpakowane od razu, reszta tylko pobrana (jest ich dużo)
+  if (typeof Image !== 'function') return;
+  for (const k of Object.keys(GEAR_IMG)) if (re.test(k) && !gearKept[k]) { const i = gearKept[k] = new Image(); i.src = `gear/${k}.webp`; if (/^(bar|clamp|ch|h|[sbcr]\d|r)/.test(k) && i.decode) i.decode().catch(() => {}); }
 }
-// Wspólne kawałki rysunku talerzy: tuleja, otwór, łańcuch, sprężyna zacisku.
-const gCyl = (x, y, w, h, ex = '') => `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(Math.max(0, w))}" height="${n1(h)}" fill="url(#gg-bar)"${ex}/>`;
-const gSleeve = (x, cy, w) => gCyl(x, cy - 8.2, w, 16.4) + `<rect x="${n1(x)}" y="${n1(cy - 8.2)}" width="${n1(Math.max(0, w))}" height="16.4" fill="url(#gg-lathe)"/>`;
-const gEnd = (x, cy) => `<ellipse cx="${n1(x)}" cy="${cy}" rx="3.2" ry="8.2" fill="url(#gg-steel)" stroke="#000" stroke-opacity=".5" stroke-width=".6"/><ellipse cx="${n1(x)}" cy="${cy}" rx="1.7" ry="4.6" fill="none" stroke="#000" stroke-opacity=".28" stroke-width=".6"/>`;
-function gHub(cx, cy, big, belt, id) { // otwór ⌀ tulei gryfu; duży talerz ma stalową wkładkę
-  const o = big ? 13 : 10.8;
-  let g = big ? `<circle cx="${cx}" cy="${cy}" r="${o + 0.6}" fill="#000" opacity=".45"/><circle cx="${cx}" cy="${cy}" r="${o}" fill="url(#gg-steel)"/><circle cx="${cx}" cy="${cy}" r="${o - 0.8}" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width=".5"/>`
-    : `<circle cx="${cx}" cy="${cy}" r="${o}" fill="url(#gg-bevel)"/>`;
-  g += `<circle cx="${cx}" cy="${cy}" r="9.2" fill="#0b0b0c"/>`;
-  if (!belt) g += `<clipPath id="ggh-${id}"><circle cx="${cx}" cy="${cy}" r="9.2"/></clipPath><g clip-path="url(#ggh-${id})">${gCyl(cx - 10, cy - 8.2, 20, 16.4)}</g><circle cx="${cx}" cy="${cy}" r="9.2" fill="url(#gg-hole)"/>`;
-  return g + `<circle cx="${cx}" cy="${cy}" r="9.2" fill="none" stroke="#000" stroke-opacity=".6" stroke-width=".8"/>`;
-}
-function gChain(x0, y0, x1, y1, ex = '') { // ogniwa na przemian czołem i bokiem
-  const L = Math.hypot(x1 - x0, y1 - y0), a = n1((Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI), n = Math.floor(L / 8.6), side = [], face = [];
-  for (let k = 0; k <= n; k++) { const x = n1(k * 8.6);
-    if (k % 2) side.push(`<rect x="${n1(x - 6.6)}" y="-1.4" width="13.2" height="2.8" rx="1.4" fill="url(#gg-bar)" stroke="#000" stroke-opacity=".55" stroke-width=".4"/>`);
-    else face.push(`<ellipse cx="${x}" rx="5.4" ry="3.2" fill="none" stroke="#1c1c1f" stroke-width="2.7"/><ellipse cx="${x}" rx="5.4" ry="3.2" fill="none" stroke="url(#gg-wire)" stroke-width="1.9"/>`); }
-  return `<g transform="translate(${n1(x0)} ${n1(y0)}) rotate(${a})"${ex}>${face.join('')}${side.join('')}</g>`;
-}
-function gClamp(hx, cy) { // sprężyna: 3 ciasne zwoje przy talerzu, ramiona krzyżują się pod tuleją, uchwyty w dół
-  const R = 9.4, xs = [1.2, 3.3, 5.4].map((d) => hx + d), end = xs[2] + 8;
-  const wire = (d, w) => `<path d="${d}" fill="none" stroke="#161618" stroke-width="${w + 0.8}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="url(#gg-wire)" stroke-width="${w}" stroke-linecap="round"/>`;
-  let g = `<circle cx="${n1(hx + 0.6)}" cy="${cy + 1}" r="${R + 1.6}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="3.4" filter="url(#gg-soft)"/>` + gSleeve(hx, cy, end - hx);
-  for (const x of xs) g += wire(`M${n1(x)} ${n1(cy - R)}A${R} ${R} 0 1 0 ${n1(x)} ${n1(cy + R)}A${R} ${R} 0 1 0 ${n1(x)} ${n1(cy - R)}`, 1.9) + gSleeve(x, cy, end - x) + `<rect x="${n1(x)}" y="${n1(cy - 8.2)}" width="2" height="16.4" fill="#000" opacity=".28"/>`;
-  g += gEnd(end, cy);
-  const cx = xs[2];
-  for (const k of [1, -1]) { // lewy koniec schodzi w prawo, prawy w lewo
-    const sx = n1(cx - k * 4.7), tx = n1(cx + k * 8.5), d = `M${sx} ${n1(cy + 8.1)}Q${n1(cx + k * 1.4)} ${n1(cy + 15.5)} ${tx} ${n1(cy + 27)}`, a = n1((Math.atan2(11.5, k * 7.1) * 180) / Math.PI);
-    g += `<path d="${d}" transform="translate(1.2 1.8)" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="2.4"/>` + wire(d, 1.8)
-      + `<g transform="translate(${tx} ${n1(cy + 27)}) rotate(${a})"><rect x="0" y="-2.7" width="13" height="5.4" rx="2.6" fill="#1b1b1e" stroke="#55555a" stroke-opacity=".7" stroke-width=".6"/><path d="M4.6-2.2V2.2M6.4-2.4V2.4M8.2-2.4V2.4M10-2.3V2.3" stroke="#000" stroke-opacity=".7" stroke-width=".6"/></g>`;
+// keep = ile pierwszych talerzy zostaje bez ruchu; o.tap = talerz zdejmowany stuknięciem, o.clampGo = zacisk wjeżdża, o.bump = bumpery.
+function barbellSvg(plates, keep = 0, label = 'Na każdą stronę', o = {}) {
+  gearWarm(/^(bar|clamp|[sbc]\d)/);
+  let x = 0.0012;
+  const it = plates.map((p) => { const k = gearKey(p, o.bump), [r, t] = GEAR_T[k][p], m = { p, k: k + Math.round(p * 100), r, x: x + t / 2, f: x + t / 2 + t / 2 }; x += t + 0.0012; return m; });
+  const R = Math.max(0.0375, ...it.map((m) => m.r)), sl = Math.max(GEAR_SL, x + 0.075), ext = sl - GEAR_SL; // dużo talerzy → dłuższa tuleja
+  // kadr: cała tuleja, talerze i kawałek gryfu z lewej; przy małych talerzach bliżej
+  const left = Math.max(0.05, ...it.map((m) => m.r * 0.66 + 0.02 - m.x * 0.77)) * GEAR_U + 34, right = sl * GX[0] + 9, up = R * 0.99 * GEAR_U, h = up + Math.max(R * 0.99 * GEAR_U + x * GX[1], sl * GX[1] + 14, it.length ? 90 : 0) + 14;
+  const z = Math.min(1.3, GEAR_W / (left + right), GEAR_H / h), ox = (GEAR_W - (left + right) * z) / 2 + left * z, oy = (GEAR_H - h * z) / 2 + up * z;
+  const cam = `translate(${n2(ox)}px, ${n2(oy)}px) scale(${n2(z * 100) / 100})`, from = keep || o.clampGo ? gearCam || cam : cam; gearCam = cam;
+  const slide = (x0, far) => `--gx:${n2((far - x0) * GX[0])}px;--gy:${n2((far - x0) * GX[1])}px`;
+  // tuleja przed częścią: zaczyna się w miejscu x0 i jedzie razem z nią, a sama stoi (ruch wycięcia i obrazu się znoszą)
+  const front = (x0) => `<g clip-path="url(#g3-sl)"><g transform="${gearAt(ext - x0)}"><g class="g3-back">${gearImg('bar')}</g></g></g>`;
+  const A = [0.9536 * GEAR_SR, -0.3011 * GEAR_SR].map((v) => v * GEAR_U), px = -0.6346 * A[1], py = -0.9714 * A[0] + 0.1833 * A[1], far = 3;
+  let g = `<g mask="url(#g3-fade)">${gearImg('bar')}</g>`;
+  for (const [k, m] of it.entries()) {
+    const go = k >= keep, d = go ? Math.round(240 * (1 - Math.pow(0.78, k - keep))) : 0, pr = it[k - 1];
+    if (pr) g += `<g class="g3-sh${go ? ' go' : ''}" style="--d:${d}ms" transform="${gearAt(pr.f)}"><g clip-path="url(#g3-f${k - 1})"><g transform="${gearAt(m.f - pr.f - (m.f - m.x) * 2)}">${gearCirc(m.r + 0.026, ` fill="url(#g3-s${k})"`, 5)}</g></g></g>`;
+    g += `<g transform="${gearAt(m.x)}"><g class="pl ${go ? 'go' : 'stay'}" style="--d:${d}ms;${slide(m.x, sl + 0.16)}"${o.tap ? ` data-a="plOff" data-k="${k}" role="button" aria-label="Zdejmij ${fmt(m.p, 2)} kg"` : ''}>${gearImg(m.k)}<g transform="${gearAt(m.f - m.x)}">${front(m.f)}${gearCirc(m.r, ' fill="transparent"')}</g></g></g>`;
   }
-  return g;
-}
-// v2.0.2 → 2.8.0: gryf z lewej, talerze po kolei, zacisk. keep = ile pierwszych talerzy zostaje bez ruchu.
-// o.tap = talerz zdejmowany stuknięciem, o.belt = pas (łańcuch przez otwór), o.clampGo = zacisk wjeżdża, o.bump = bumpery.
-function plateFanSvg(plates, keep = 0, label = 'Na każdą stronę', o = {}) {
-  const bump = !!o.bump, belt = !!o.belt, { W, off, items } = plateFan(plates, bump, belt), cy = belt ? 118 : 66, H = belt ? 184 : 134, last = items[items.length - 1];
-  let g = '';
-  if (belt) {
-    if (!items.length) { const m = n1(W / 2); g += `<g mask="url(#gg-fadem)">${gChain(m - 62, -4, m - 8, 92)}${gChain(m + 62, -4, m + 8, 92)}${gChain(m - 9, 96, m + 9, 96)}</g>`; }
-    else g += `<g mask="url(#gg-fadem)" opacity=".7">${gChain(items[0].cx - 6, cy, items[0].cx + 80, -12)}</g>`;
-  } else {
-    const col = off - 26, end = items.length ? Math.max(off + items[0].r, last.cx) : off + 47;
-    g += `<rect x="24" y="${cy + 5}" width="${n1(end - 26)}" height="6" rx="3" fill="#000" opacity=".4" filter="url(#gg-blur)"/>`
-      + `<g mask="url(#gg-fadem)">${gCyl(2, cy - 5.6, col - 2, 11.2)}<rect x="2" y="${cy - 5.6}" width="${n1(col - 13)}" height="11.2" fill="url(#gg-knurl)"/></g>`
-      + gSleeve(col + 9, cy, end - col - 9) + gCyl(col, cy - 13, 9, 26, ' rx="2.2" stroke="#000" stroke-opacity=".45" stroke-width=".6"') + gCyl(col + 9, cy - 10, 2, 20);
-    if (!items.length) g += gEnd(end, cy);
+  if (it.length) {
+    const c = x + 0.0165, end = c + 0.0163, last = it[it.length - 1], go = keep < it.length || o.clampGo, d = Math.round(240 * (1 - Math.pow(0.78, Math.max(0, it.length - keep)))) + 60;
+    g += `<g transform="${gearAt(last.f)}"><g clip-path="url(#g3-f${it.length - 1})"><g class="g3-sh${go ? ' go' : ''}" style="--d:${d}ms" transform="${gearAt(c - last.f)}"><g transform="translate(-3 9)" filter="url(#g3-dark)" opacity=".5">${gearImg('clamp')}</g></g></g></g>`;
+    g += `<g transform="${gearAt(c)}"><g class="pl clamp ${go ? 'go' : 'stay'}" style="--d:${d}ms;${slide(c, Math.max(c, sl - 0.03))}">${gearImg('clamp')}<g transform="${gearAt(end - c)}">${front(end)}</g></g></g>`;
   }
-  for (const [k, it] of items.entries()) {
-    const [, c, t] = PLATE_FACE[it.p], r = it.r, cx = n1(it.cx), s = fmt(it.p, 2), big = !!c, th = plateTh(it.p), sx = n1(it.cx - th);
-    const d = k < keep ? 0 : Math.round(300 * (1 - Math.pow(0.78, k - keep)));
-    const ring = (rr, col, op, w, dx = 0) => `<circle cx="${n1(it.cx + dx)}" cy="${cy + dx}" r="${n1(rr)}" fill="none" stroke="${col}" stroke-opacity="${op}" stroke-width="${w}"/>`;
-    const disc = (fill, ex = '') => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"${ex}/>`;
-    g += `<g class="pl ${k < keep ? 'stay' : 'go'}" style="--d:${d}ms"${o.tap ? ` data-a="plOff" data-k="${k}" role="button" aria-label="Zdejmij ${s} kg"` : ''}>`;
-    if (k) g += `<circle cx="${n1(it.cx - th - 3)}" cy="${cy + 3}" r="${r + 1}" fill="#000" opacity=".55" filter="url(#gg-blur)"/>`;
-    // bok: walec — jaśniej u góry, ciemniej u dołu
-    g += `<path d="M${cx} ${cy - r}H${sx}A${r} ${r} 0 0 0 ${sx} ${cy + r}H${cx}Z" fill="${big ? shadeCol(c, 0.55) : '#8a8a90'}"/><path d="M${cx} ${cy - r}H${sx}A${r} ${r} 0 0 0 ${sx} ${cy + r}H${cx}Z" fill="url(#gg-side)" stroke="#000" stroke-opacity=".45" stroke-width=".7"/>`;
-    const y1 = big ? n1(it.ty + cy - 66 - (0.7 * it.fs + 1.5 + 0.2 * it.fs + 0.7 * it.kf) / 2 + 0.7 * it.fs) : n1(it.ty + cy - 66 + 0.35 * it.fs), y2 = n1(y1 + 1.5 + 0.2 * it.fs + 0.7 * it.kf);
-    const T = (fill, dx, dy, ex = '') => `<text x="${n1(it.tx + dx)}" y="${n1(y1 + dy)}" font-size="${it.fs}" fill="${fill}"${ex} text-anchor="middle" letter-spacing=".02em">${s}</text>`
-      + (it.kf ? `<text x="${n1(it.tx + dx)}" y="${n1(y2 + dy)}" font-size="${it.kf}" fill="${fill}"${ex} text-anchor="middle" letter-spacing=".08em">KG</text>` : '');
-    const ink = t === '#fff' ? '#F2F0E8' : '#202022';
-    if (big && bump) { // guma: matowa, ziarno, rowek
-      g += disc(c) + ring(r * 0.8 + 1.4, '#fff', 0.1, 1) + ring(r * 0.8, '#000', 0.3, 1.6);
-      g += `<g ${GEAR_FONT}>${T(shadeCol(c, 0.5), 0.7, 0.9)}${T(shadeCol(c, 1.3), -0.45, -0.55, ' fill-opacity=".8"')}${T(ink, 0, 0)}</g>`;
-      g += disc('#000', ' filter="url(#gg-grain)"') + disc('url(#gg-matte)');
-    } else if (big) { // stal malowana: gładki lakier, wypukły rant, zagłębienie
-      g += disc(c) + disc('url(#gg-paint)');
-      g += `<circle cx="${cx}" cy="${cy}" r="${n1(r * 0.87)}" fill="#000" fill-opacity=".1"/>` + ring(r * 0.87, '#000', 0.42, 1.3) + ring(r * 0.87 - 1.2, '#fff', 0.16, 0.8) + ring(17, '#000', 0.22, 1) + ring(16, '#fff', 0.12, 0.7);
-      g += `<g ${GEAR_FONT}>${T('#000', 0.35, 0.55, ' fill-opacity=".35"')}${T(ink, 0, 0)}</g>`;
-    } else { // toczona stal: odbicie w dwóch klinach
-      const w = (a) => { const q = (x) => [n1(it.cx + r * 1.1 * Math.cos(x)), n1(cy + r * 1.1 * Math.sin(x))], p = q(a - 0.34), z = q(a + 0.34); return `M${cx} ${cy}L${p[0]} ${p[1]}L${z[0]} ${z[1]}Z`; };
-      g += disc('url(#gg-turn)') + `<clipPath id="ggt-${k}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath><g clip-path="url(#ggt-${k})"><path d="${w(-2.1)}${w(1.04)}" fill="#fff" opacity=".6" filter="url(#gg-blur)"/><path d="${w(-0.6)}${w(2.54)}" fill="#000" opacity=".32" filter="url(#gg-blur)"/></g>`;
-      g += r < 32 ? '' : ring(r - 4, '#000', 0.24, 1) + ring(r - 5, '#fff', 0.3, 0.6);
-      g += `<g ${GEAR_FONT}>${T('#fff', 0.4, 0.5, ' fill-opacity=".6"')}${T('#26262a', 0, 0)}</g>`;
+  const L = Math.round(240 * (1 - Math.pow(0.78, Math.max(0, it.length - 1 - keep)))) + 320; // chwila, gdy dobija ostatni talerz
+  const defs = `<defs><radialGradient id="g3-floor"><stop offset="0" stop-color="#000" stop-opacity=".75"/><stop offset=".5" stop-color="#000" stop-opacity=".4"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+    <linearGradient id="g3-fg" gradientUnits="userSpaceOnUse" x1="${n2(-ox / z)}" x2="${n2(-ox / z + 46)}" y1="0" y2="0"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <mask id="g3-fade" maskUnits="userSpaceOnUse" x="-400" y="-200" width="900" height="500"><rect x="-400" y="-200" width="900" height="500" fill="url(#g3-fg)"/></mask>
+    <filter id="g3-dark" x="-40%" y="-20%" width="180%" height="140%"><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0"/><feGaussianBlur stdDeviation="2.6"/></filter>
+    <clipPath id="g3-sl"><path d="M${n2(px)} ${n2(py)}L${n2(px + far * GX[0])} ${n2(py + far * GX[1])}L${n2(-px + far * GX[0])} ${n2(-py + far * GX[1])}L${n2(-px)} ${n2(-py)}Z"/>${gearCirc(GEAR_SR)}</clipPath>
+    ${it.map((m, k) => { const q = m.r + 0.026; return `<clipPath id="g3-f${k}">${gearCirc(m.r - 0.001)}</clipPath><radialGradient id="g3-s${k}"><stop offset="${n2((m.r - 0.012) / q)}" stop-color="#000" stop-opacity=".5"/><stop offset="${n2((m.r + 0.006) / q)}" stop-color="#000" stop-opacity=".26"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>`; }).join('')}</defs>`;
+  const floor = `<ellipse cx="${n2((x / 2) * GX[0])}" cy="${n2(R * 0.985 * GEAR_U + (x / 2) * GX[1])}" rx="${n2((R * 0.72 + x * 0.4) * GEAR_U)}" ry="${n2(5 + R * 32)}" fill="url(#g3-floor)"${R > 0.1 ? '' : ' opacity=".5"'}/>`;
+  return `<svg class="plate-fan bar3d" viewBox="0 0 ${GEAR_W} ${GEAR_H}" role="img" aria-label="${label}: ${plates.map((p) => fmt(p, 2)).join(', ') || 'brak talerzy'}${plates.length ? ' kg' : ''}">${defs}<g class="g3-cam" style="--c0:${from};--c1:${cam}">${floor}<g class="g3-flex${it.length > keep ? ' hit' : ''}" style="--d:${L}ms">${g}</g></g></svg>`;
+}
+// Talerz na stojaku: ten sam obraz co na gryfie; małe trochę powiększone, żeby 0,25 kg nie było kropką.
+const rackPlate3D = (p, bump) => { const k = gearKey(p, bump), n = k + Math.round(p * 100), [, , w, h] = GEAR_IMG[n], s = (h + (598 - h) * 0.42) / 598;
+  return `<img src="gear/${n}.webp" alt="" width="${w}" height="${h}" style="height:${n1(42 * s)}px">`; };
+// Kettla, hantel, guma: cały przedmiot z cieniem. Pole zawsze tej samej wysokości, więc siatka pod spodem nie skacze.
+const objMiss = (t, low) => `<div class="obj3d-miss${low ? ' low' : ''}"><p class="center muted">${t}</p></div>`;
+let objLast = '';
+function objSvg(kind, list, kg, label, n = 1) {
+  const k = kind + (kind === 'd' ? Math.round(kg * 10) : kg), [, , w0, h0] = GEAR_IMG[k], key = k + '/' + n, go = objLast !== key; objLast = key;
+  gearWarm(new RegExp(`^${kind}\\d`));
+  const f = (n === 2 ? 0.62 : kind === 'd' ? 0.84 : kind === 'k' ? 0.92 : 1) / 3, w = w0 * f, h = h0 * f, W = 343, H = kind === 'd' ? 184 : 206;
+  const at = (x, y, d) => `<g class="ob${go ? ' go' : ''}" style="--d:${d}ms"><image href="gear/${k}.webp" x="${n2(x)}" y="${n2(y)}" width="${n2(w)}" height="${n2(h)}"/></g>`;
+  // dwa hantle: drugi za pierwszym, w głębi po prawej
+  const dx = w * 0.27, dy = Math.min(h * 0.32, H - h), g = n === 2 ? at((W - w) / 2 + dx, (H - h - dy) / 2, 0) + at((W - w) / 2 - dx, (H - h + dy) / 2, 70) : at((W - w) / 2, (H - h) / 2, 0);
+  return `<svg class="plate-fan obj3d" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${g}</svg>`;
+}
+const gearMini = (sheetImg, list, v) => `<i class="gi" aria-hidden="true" style="background-image:url(gear/${sheetImg}.webp);background-size:${list.length * 44}px 44px;background-position:${-44 * list.indexOf(v)}px 50%"></i>`;
+// Pas: talerze na łańcuchu. Oś talerzy na ekranie = BX; tylny łańcuch stoi, przedni i kadr dojeżdżają do grubości stosu.
+const BX = [0.5269 * GEAR_U, 0.1424 * GEAR_U], beltAt = (x) => `translate(${n2(x * BX[0])}px, ${n2(x * BX[1])}px)`;
+const beltCirc = (r, ex = '', dy = 0) => `<circle r="${n2(r * GEAR_U)}" transform="translate(0 ${dy}) matrix(-.8499 .0883 0 -.9859 0 0)"${ex}/>`;
+let beltPrev = null;
+function beltSvg(plates, keep = 0, bump = false) {
+  gearWarm(/^(h|ch|[sbc]\d)/);
+  let x = 0;
+  const it = plates.map((p) => { const k = gearKey(p, bump), [r, t] = GEAR_T[k][p], m = { p, k: 'h' + k + Math.round(p * 100), r, x: x + t / 2 + 0.0006, f: x + t + 0.0006 }; x += t + 0.0012; return m; });
+  const T = Math.max(x, 0.012), R = Math.max(0.055, ...it.map((m) => m.r)), up = (R * 1.12 + 0.085) * GEAR_U, down = (R + 0.035) * GEAR_U + T * BX[1], wide = R * 1.76 * GEAR_U + T * BX[0];
+  const z = Math.min(1.3, GEAR_H / (up + down), 330 / wide), cam = `translate(${n2(GEAR_W / 2 - (T / 2) * BX[0] * z)}px, ${n2((GEAR_H - (up + down) * z) / 2 + up * z)}px) scale(${n2(z)})`;
+  const live = typeof document !== 'undefined' && document.querySelector('#sheet-root .belt3d'), was = live && beltPrev ? beltPrev : { cam, T }; beltPrev = { cam, T };
+  const chain = (k, x0, x1) => `<g class="b3-ch" style="--c0:${beltAt(x0)};--c1:${beltAt(x1)}">${gearImg(k)}</g>`;
+  let g = chain('chb', 0, 0), defs = '';
+  for (const [k, m] of it.entries()) {
+    const go = k >= keep, d = go ? (k - keep) * 60 : 0, pr = it[k - 1], q = m.r + 0.022;
+    if (pr) {
+      defs += `<clipPath id="b3-f${k}">${beltCirc(pr.r - 0.001)}</clipPath><radialGradient id="b3-s${k}"><stop offset="${n2((m.r - 0.012) / q)}" stop-color="#000" stop-opacity=".5"/><stop offset="${n2((m.r + 0.005) / q)}" stop-color="#000" stop-opacity=".24"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>`;
+      g += `<g class="g3-sh${go ? ' go' : ''}" style="--d:${d}ms"><g style="transform:${beltAt(pr.f)}" clip-path="url(#b3-f${k})">${beltCirc(q, ` fill="url(#b3-s${k})"`, 4)}</g></g>`;
     }
-    g += gHub(cx, cy, big, belt, k) + `<circle cx="${cx}" cy="${cy}" r="${n1(r - 0.9)}" fill="none" stroke="url(#gg-rim)" stroke-width="1.8"/>` + ring(r - 0.2, '#000', 0.5, 0.5) + '</g>';
+    g += `<g style="transform:${beltAt(m.x)}"><g class="pl ${go ? 'go' : 'stay'}" style="--d:${d}ms;--gx:${n2(0.3 * BX[0])}px;--gy:${n2(0.3 * BX[1])}px" data-a="plOff" data-k="${k}" role="button" aria-label="Zdejmij ${fmt(m.p, 2)} kg">${gearImg(m.k)}<g style="transform:${beltAt(m.f - m.x)}">${beltCirc(m.r, ' fill="transparent"')}</g></g></g>`;
   }
-  if (items.length) {
-    const d = Math.round(300 * (1 - Math.pow(0.78, Math.max(0, items.length - keep)))) + 90;
-    g += `<g class="pl ${keep >= items.length && !o.clampGo ? 'stay' : 'go'} clamp" style="--d:${d}ms">`
-      + (belt ? `<g mask="url(#gg-fadem)">${gChain(last.cx - 1, cy, last.cx - 82, -12)}</g><circle cx="${n1(last.cx)}" cy="${cy}" r="9.2" fill="url(#gg-deep)"/>` : gClamp(last.cx, cy)) + '</g>';
+  if (it.length) { // cień łańcucha na przednim talerzu
+    const m = it[it.length - 1];
+    defs += `<clipPath id="b3-c">${beltCirc(m.r - 0.001)}</clipPath><filter id="b3-dark" x="-200%" width="500%" y="-5%" height="110%"><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0"/><feGaussianBlur stdDeviation="2.4"/></filter>`;
+    g += `<g class="g3-sh${keep < it.length ? ' go' : ''}" style="--d:${(it.length - keep) * 60}ms"><g style="transform:${beltAt(m.f)}" clip-path="url(#b3-c)"><g transform="translate(-5 5)" filter="url(#b3-dark)" opacity=".45">${gearImg('chf')}</g></g></g>`;
   }
-  const defs = gearDefs().replace('</defs>', `<mask id="gg-fadem" maskUnits="userSpaceOnUse" x="0" y="-20" width="${n1(W)}" height="${H + 20}"><rect x="0" y="-20" width="${n1(W)}" height="${H + 20}" fill="url(#${belt ? 'gg-fadev' : 'gg-fadeg'})"/></mask></defs>`);
-  return `<svg class="plate-fan${belt ? ' on-belt' : ''}" viewBox="0 0 ${n1(W)} ${H}" role="img" aria-label="${label}: ${plates.map((p) => fmt(p, 2)).join(', ') || 'brak talerzy'}${plates.length ? ' kg' : ''}">${defs}${g}</svg>`;
+  g += chain('chf', was.T, T);
+  const lab = plates.map((p) => fmt(p, 2)).join(', ');
+  return `<svg class="plate-fan bar3d belt3d" viewBox="0 0 ${GEAR_W} ${GEAR_H}" role="img" aria-label="Na pasie: ${lab ? lab + ' kg' : 'brak talerzy'}"><defs>${defs}</defs><g class="g3-cam" style="--c0:${was.cam};--c1:${cam}"><g class="b3-swing${keep < it.length ? ' hit' : ''}">${g}</g></g></svg>`;
 }
 // 2.4.0 (Greg, zdjęcie kettli zawodniczych): kettla w kolorze swojej wagi. Kolory 8–48 kg jak w zestawach zawodniczych
 // (Rogue Competition Kettlebells, sprawdzone 2026-12-12; 20 kg fioletowa jak w większości zestawów — u Rogue szara);
@@ -1434,113 +1444,23 @@ const KB_COL = { 8: '#EE7FB0', 10: '#EE7FB0', 12: '#5BB8F0', 14: '#5BB8F0', 16: 
   32: '#E5352B', 36: '#8E8E93', 40: '#ECEBE6', 44: '#24408F', 48: '#D4AF37' };
 const KB_IRON = '#3A3A3C', kbCol = (kg) => KB_COL[kg] || KB_IRON; // żeliwo: grafit z jasnym obrysem (na ciemnym tle czarna by znikała)
 const kbInk = (c) => { const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] > 0.5 ? '#1C1C1E' : '#F2F0E8'; };
-// Kształt (jednostki 120 × 140): kula ze ściętym dnem, chromowany kabłąk, kolorowe nasady kabłąka.
-const KB_BODY = 'M41.4 124A44 44 0 1 1 78.6 124Z', KB_HAN = 'M35 58L32 30Q32 10 52 10L68 10Q88 10 88 30L85 58';
-function kettleSvg(kg) {
-  const c = kbCol(kg), ink = kbInk(c), s = fmt(kg, 2), fs = s.length > 2 ? 23 : 27;
-  return `<svg class="plate-fan kb-fan" viewBox="0 0 120 146" role="img" aria-label="Kettla ${s} kg"><g class="kb">
-    <ellipse cx="60" cy="131" rx="30" ry="5" fill="#000" opacity=".6" filter="url(#gg-blur)"/>
-    <path d="${KB_HAN}" fill="none" stroke="#2a2a2d" stroke-width="12" stroke-linecap="round"/>
-    <path d="${KB_HAN}" fill="none" stroke="url(#kb-chrome)" stroke-width="9" stroke-linecap="round"/>
-    <path d="M33.6 46L31 30Q31 9 52 9" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.6" stroke-linecap="round"/>
-    <path d="M35.4 62L33.6 44M84.6 62L86.4 44" stroke="${shadeCol(c, 0.8)}" stroke-width="12.5" stroke-linecap="round"/>
-    <path d="${KB_BODY}" fill="${c}"/>
-    <g ${GEAR_FONT} text-anchor="middle"><text x="60.7" y="${fs > 25 ? 92.8 : 91.8}" font-size="${fs}" fill="#000" fill-opacity=".28">${s}</text><text x="60" y="${fs > 25 ? 92 : 91}" font-size="${fs}" fill="${ink}">${s}</text>
-      <text x="60" y="106" font-size="9.5" letter-spacing=".1em" fill="${ink}" fill-opacity=".85">KG</text></g>
-    <path d="${KB_BODY}" fill="#000" filter="url(#gg-grain)" opacity="${c === KB_IRON ? '.45' : '.12'}"/><path d="${KB_BODY}" fill="url(#gg-paint)"/>
-    <ellipse cx="44" cy="58" rx="17" ry="7" transform="rotate(-32 44 58)" fill="url(#gg-gloss)"/>
-    <path d="${KB_BODY}" fill="none" stroke="${c === KB_IRON ? '#fff' : '#000'}" stroke-opacity="${c === KB_IRON ? '.28' : '.35'}"/></g></svg>`;
-}
-const kbMini = (kg) => `<svg viewBox="22 2 76 128" aria-hidden="true"><path d="${KB_HAN}" fill="none" stroke="#c7c7cc" stroke-width="9" stroke-linecap="round"/><path d="${KB_BODY}" fill="${kbCol(kg)}" stroke="${KB_COL[kg] ? '#000' : '#fff'}" stroke-opacity="${KB_COL[kg] ? '.35' : '.45'}" stroke-width="3"/></svg>`;
-const kbDefs = () => `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${gearDefs().replace('</defs>', '<linearGradient id="kb-chrome" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6e6e73"/><stop offset=".22" stop-color="#f2f2f7"/><stop offset=".5" stop-color="#a1a1a6"/><stop offset=".78" stop-color="#f2f2f7"/><stop offset="1" stop-color="#6e6e73"/></linearGradient></defs>')}</svg>`;
-function kettleHtml(kg) { // duży rysunek wybranej kettli + siatka rozmiarów (stuknięcie = ciężar serii)
+function kettleHtml(kg) { // wybrana kettla + siatka rozmiarów (stuknięcie = ciężar serii)
   const exact = KB_SIZES.includes(kg), lo = [...KB_SIZES].reverse().find((x) => x < kg), hi = KB_SIZES.find((x) => x > kg);
-  let b = kbDefs();
-  if (exact) b += kettleSvg(kg);
-  else if (kg > 0) b += `<p class="center muted kb-miss">${!hi ? `Najcięższa kettla: ${KB_SIZES[KB_SIZES.length - 1]} kg` : !lo ? `Najlżejsza kettla: ${KB_SIZES[0]} kg` : `Nie ma kettli ${fmt(kg, 2)} kg — najbliższe ${lo} i ${hi} kg`}</p>`;
-  b += `<div class="kb-grid" role="group" aria-label="Rozmiary kettli">${KB_SIZES.map((v) => `<button class="kb-cell${v === kg ? ' on' : ''}${!exact && (v === lo || v === hi) ? ' near' : ''}" data-a="stackPick" data-v="${v}" aria-pressed="${v === kg}" aria-label="${v} kg">${kbMini(v)}<span>${v}</span></button>`).join('')}</div>`;
+  let b;
+  if (exact) b = objSvg('k', KB_SIZES, kg, `Kettla ${fmt(kg, 2)} kg`);
+  else b = objMiss(!kg ? 'Dotknij kettlę' : !hi ? `Najcięższa kettla: ${KB_SIZES[KB_SIZES.length - 1]} kg` : !lo ? `Najlżejsza kettla: ${KB_SIZES[0]} kg` : `Nie ma kettli ${fmt(kg, 2)} kg — najbliższe ${lo} i ${hi} kg`);
+  b += `<div class="kb-grid" role="group" aria-label="Rozmiary kettli">${KB_SIZES.map((v) => `<button class="kb-cell${v === kg ? ' on' : ''}${!exact && (v === lo || v === hi) ? ' near' : ''}" data-a="stackPick" data-v="${v}" aria-pressed="${v === kg}" aria-label="${v} kg">${gearMini('mk', KB_SIZES, v)}<span>${v}</span></button>`).join('')}</div>`;
   return b;
 }
 // 2.4.0 BUILD 12: stojak z talerzami (stuknięcie = para na gryf; na pasie i jednej końcówce — jeden talerz)
-const rackPlate = (p, bump) => { const [, c] = PLATE_FACE[p], R = n1(7 + plateR(p, bump) * 0.22), h = n1(R * (c ? 0.27 : 0.3)); // z otworem; rodzaj jak na gryfie
-  return `<svg viewBox="-22 -22 44 44" aria-hidden="true"><circle r="${R}" fill="${c || 'url(#gg-turn)'}"/><circle r="${R}" fill="url(#gg-${c ? (bump ? 'matte' : 'paint') : 'shade'})"/><circle r="${n1(R * (bump || !c ? 0.8 : 0.87))}" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="1"/>`
-    + `<circle r="${n1(R - 0.5)}" fill="none" stroke="url(#gg-rim)"/><circle r="${n1(h + (c ? 1.9 : 1))}" fill="url(#gg-${c ? 'steel' : 'bevel'})"/><circle r="${h}" fill="#0b0b0c"/></svg>`; };
-const rackHtml = (n, bump) => `<div class="kb-grid rack" role="group" aria-label="Stojak z talerzami">${PLATES.map((p) => `<button class="kb-cell" data-a="plOn" data-v="${p}" aria-label="Dołóż ${n > 1 ? '2 × ' : ''}${fmt(p, 2)} kg">${rackPlate(p, bump)}<span>${fmt(p, 2)}</span></button>`).join('')}</div>`;
+const rackHtml = (n, bump) => `<div class="kb-grid rack" role="group" aria-label="Stojak z talerzami">${PLATES.map((p) => `<button class="kb-cell" data-a="plOn" data-v="${p}" aria-label="Dołóż ${n > 1 ? '2 × ' : ''}${fmt(p, 2)} kg">${rackPlate3D(p, bump)}<span>${fmt(p, 2)}</span></button>`).join('')}</div>`;
 const gearNudgeHtml = (lo, hi) => `<div class="stack-nudge"><button class="btn btn-tinted" data-a="gearNudge" data-v="-1">− ${lo}</button><button class="btn btn-tinted" data-a="gearNudge" data-v="1">+ ${hi}</button></div>`;
 // Hantle: stojak 1–10 co 1, dalej co 2,5 do 50 kg.
 const DB_SIZES = [...Array.from({ length: 10 }, (_, k) => k + 1), ...Array.from({ length: 16 }, (_, k) => 12.5 + k * 2.5)];
-const dbMini = (kg) => { const h = n1(9 + Math.min(kg, 50) * 0.26), hw = n1(4 + Math.min(kg, 50) * 0.08);
-  return `<svg viewBox="0 0 40 26" aria-hidden="true"><rect x="10" y="11.5" width="20" height="3" rx="1.5" fill="#a1a1a6"/><rect x="${n1(10 - hw)}" y="${n1(13 - h / 2)}" width="${hw}" height="${h}" rx="1.5" fill="#3a3a3d" stroke="#8e8e93" stroke-width=".8"/><rect x="30" y="${n1(13 - h / 2)}" width="${hw}" height="${h}" rx="1.5" fill="#3a3a3d" stroke="#8e8e93" stroke-width=".8"/></svg>`; };
-const sizeGrid = (list, kg, mini, lab) => `<div class="kb-grid" role="group" aria-label="${lab}">${list.map((v) => `<button class="kb-cell${v === kg ? ' on' : ''}" data-a="stackPick" data-v="${v}" aria-pressed="${v === kg}" aria-label="${fmt(v, 2)} kg">${mini(v)}<span>${fmt(v, 2)}</span></button>`).join('')}</div>`;
+const sizeGrid = (list, kg, mini, lab) => `<div class="kb-grid" role="group" aria-label="${lab}">${list.map((v) => `<button class="kb-cell${v === kg ? ' on' : ''}" data-a="stackPick" data-v="${v}" aria-pressed="${v === kg}" aria-label="${fmt(v, 2)} kg">${gearMini(mini, list, v)}<span>${fmt(v, 2)}</span></button>`).join('')}</div>`;
 // Gumy do asysty (zapis na minusie). Kolory jak w popularnych zestawach gum oporowych.
 const BANDS = [[5, '#F2C200'], [10, '#E5352B'], [15, '#3A3A3C'], [20, '#8E4FD0'], [25, '#1E9E4A'], [35, '#1F6FE0']];
 const bandCol = (kg) => (BANDS.find((b) => b[0] === kg) || [0, '#636366'])[1];
-const bandMini = (kg) => { const sw = n1(2 + kg / 9), dark = bandCol(kg) === '#3A3A3C'; // czarna guma: jasny obrys, inaczej znika na ciemnym tle
-  return `<svg viewBox="0 0 24 36" aria-hidden="true">${dark ? `<rect x="5" y="3" width="14" height="30" rx="7" fill="none" stroke="#8e8e93" stroke-width="${n1(sw + 1.6)}"/>` : ''}<rect x="5" y="3" width="14" height="30" rx="7" fill="none" stroke="${bandCol(kg)}" stroke-width="${sw}"/></svg>`; };
-function bandSvg(kg) { // 2.8.0: leży płasko — sama pętla, szerokość rośnie z oporem
-  const c = bandCol(kg), sw = n1(7 + kg / 4), dark = c === '#3A3A3C', L = (w, col, ex = '') => `<rect x="38" y="8" width="44" height="126" rx="22" fill="none" stroke="${col}" stroke-width="${n1(w)}"${ex}/>`;
-  return `<svg class="plate-fan kb-fan" viewBox="0 0 120 146" role="img" aria-label="Guma ${fmt(kg, 2)} kg"><g class="kb">
-    ${L(sw, '#000', ' opacity=".5" transform="translate(2 5)" filter="url(#gg-blur)"')}${L(sw, dark ? '#5c5c61' : shadeCol(c, 0.55), ' transform="translate(1 1.6)"')}${L(sw - 0.8, c)}
-    ${L(sw * 0.3, '#fff', ` stroke-opacity="${dark ? '.1' : '.16'}" transform="translate(${n1(-sw * 0.16)} ${n1(-sw * 0.16)})"`)}</g></svg>`;
-}
-// v2.0.2: hantle 3D — sześciokątne głowice z gumy (połysk, faktura), radełkowany uchwyt, cień pod spodem.
-// Prosty rzut: obrót 28° wokół pionu (widać czoło prawej głowicy) i 14° z góry; ściany z normalną do widza, cieniowane światłem z lewej góry.
-const DB_C = Math.cos(0.4887), DB_S = Math.sin(0.4887), DB_CE = Math.cos(0.2443), DB_SE = Math.sin(0.2443);
-const DB_L = (() => { const v = [-0.45, 0.75, 0.62], l = Math.hypot(...v); return v.map((x) => x / l); })();
-function dbRot(X, Y, Z) { const x1 = X * DB_C - Z * DB_S, z1 = X * DB_S + Z * DB_C; return [x1, Y * DB_CE - z1 * DB_SE, Y * DB_SE + z1 * DB_CE]; }
-function dumbbellSvg(kg, n) {
-  const R = n1(19 + Math.min(kg, 50) * 0.55), HL = n1(30 + Math.min(kg, 50) * 0.3), HAN = 58, COL = 5, LT = 2 * HL + HAN + 2 * COL;
-  const s = fmt(kg, 2), hasKg = R >= 25, fs = n1(Math.min(R * (hasKg ? 0.72 : 0.9), (1.25 * R) / (0.46 * s.length))), kf = n1(fs * 0.4);
-  const hex = []; for (let k = 0; k < 6; k++) { const a = ((30 + 60 * k) * Math.PI) / 180; hex.push([R * Math.sin(a), R * Math.cos(a)]); }
-  // zasięg na ekranie (do układu i viewBox)
-  const ext = [];
-  for (const X of [-LT / 2, LT / 2]) for (const [Y, Z] of hex) { const p = dbRot(X, Y, Z); ext.push([p[0], -p[1]]); }
-  const minX = Math.min(...ext.map((p) => p[0])), maxX = Math.max(...ext.map((p) => p[0])), minY = Math.min(...ext.map((p) => p[1])), maxY = Math.max(...ext.map((p) => p[1]));
-  const one = maxX - minX, gap = 18, tot = n * one + (n - 1) * gap, W = Math.max(343, tot + 16), H = n1(maxY - minY + 26);
-  const shade = (base, nv) => shadeCol(base, 0.42 + 0.78 * Math.max(0, nv[0] * DB_L[0] + nv[1] * DB_L[1] + nv[2] * DB_L[2]));
-  let g = '';
-  for (let q = 0; q < n; q++) {
-    const ox = (W - tot) / 2 + q * (one + gap) - minX, oy = 10 - minY;
-    const P = (X, Y, Z) => { const p = dbRot(X, Y, Z); return `${n1(ox + p[0])},${n1(oy - p[1])}`; };
-    const poly = (pts, fill, extra = '') => `<polygon points="${pts.join(' ')}" fill="${fill}" ${extra}/>`;
-    g += `<g class="db" style="--d:${q * 90}ms"><ellipse cx="${n1(ox)}" cy="${n1(oy + maxY + 6)}" rx="${n1(one * 0.46)}" ry="5" fill="#000" opacity=".6" filter="url(#gg-blur)"/>`;
-    const head = (x0, x1, outer) => {
-      let h = '';
-      for (let k = 0; k < 6; k++) {
-        const a = hex[k], b = hex[(k + 1) % 6], nl = Math.hypot(a[0] + b[0], a[1] + b[1]), nv = dbRot(0, (a[0] + b[0]) / nl, (a[1] + b[1]) / nl);
-        if (nv[2] <= 0.01) continue;
-        const pts = [P(x0, ...a), P(x1, ...a), P(x1, ...b), P(x0, ...b)];
-        h += poly(pts, shade('#3a3a3d', nv), 'stroke="#000" stroke-opacity=".35" stroke-width=".8" stroke-linejoin="round"') + poly(pts, '#000', 'filter="url(#gg-grain)"') + poly(pts, 'url(#gg-gloss-v)');
-      }
-      const nv = dbRot(1, 0, 0); // czoło od strony +X
-      h += poly(hex.map(([Y, Z]) => P(x1, Y, Z)), shade('#3a3a3d', nv), 'stroke="#000" stroke-opacity=".4" stroke-width=".8" stroke-linejoin="round"');
-      h += poly(hex.map(([Y, Z]) => P(x1, Y * 0.72, Z * 0.72)), 'none', 'stroke="#fff" stroke-opacity=".12" stroke-width="1"');
-      if (outer) { // v2.0.3: liczba na czole głowicy, w perspektywie ściany (macierz rzutu płaszczyzny X = x1), wytłoczona w gumie i malowana
-        const p0 = dbRot(x1, 0, 0), m = `matrix(${n1(DB_S * 100) / 100} ${n1(-DB_C * DB_SE * 100) / 100} 0 ${n1(DB_CE * 100) / 100} ${n1(ox + p0[0])} ${n1(oy - p0[1])})`;
-        const y1 = hasKg ? n1(-(0.7 * fs + 2 + 0.7 * kf) / 2 + 0.7 * fs) : n1(fs * 0.35), y2 = n1(y1 + 2 + 0.7 * kf);
-        const T = (fill, dx, dy, ex = '') => `<text x="${dx}" y="${n1(y1 + dy)}" font-size="${fs}" fill="${fill}"${ex} text-anchor="middle">${s}</text>`
-          + (hasKg ? `<text x="${dx}" y="${n1(y2 + dy)}" font-size="${kf}" fill="${fill}"${ex} text-anchor="middle" letter-spacing=".08em">KG</text>` : '');
-        h += `<g transform="${m}" ${GEAR_FONT}>${T('#000', 0.9, 1.1, ' fill-opacity=".7"')}${T('#fff', -0.5, -0.6, ' fill-opacity=".16"')}${T('#D9D9DE', 0, 0)}${T('#000', 0, 0, ' filter="url(#gg-grain)"')}</g>`;
-      }
-      return h;
-    };
-    const cyl = (x0, x1, r, fill, extra = '') => { // walec wzdłuż osi X: pasek z gradientem + czoło (elipsa)
-      const a = dbRot(x0, 0, 0), b = dbRot(x1, 0, 0), e = dbRot(x1, 0, 0);
-      return `<polygon points="${n1(ox + a[0])},${n1(oy - a[1] - r)} ${n1(ox + b[0])},${n1(oy - b[1] - r)} ${n1(ox + b[0])},${n1(oy - b[1] + r)} ${n1(ox + a[0])},${n1(oy - a[1] + r)}" fill="${fill}" ${extra}/>`
-        + `<ellipse cx="${n1(ox + e[0])}" cy="${n1(oy - e[1])}" rx="${n1(r * DB_S)}" ry="${r}" fill="url(#gg-steel)"/>`;
-    };
-    const xl = -LT / 2, xr = LT / 2;
-    g += head(xl, xl + HL, false);
-    g += cyl(xl + HL, xl + HL + COL, 9, 'url(#gg-cyl)');
-    const hx0 = xl + HL + COL, hx1 = hx0 + HAN;
-    g += cyl(hx0, hx1, 5.5, 'url(#gg-cyl)');
-    const k0 = dbRot(hx0 + 8, 0, 0), k1 = dbRot(hx1 - 8, 0, 0);
-    g += `<polygon points="${n1(ox + k0[0])},${n1(oy - k0[1] - 5.5)} ${n1(ox + k1[0])},${n1(oy - k1[1] - 5.5)} ${n1(ox + k1[0])},${n1(oy - k1[1] + 5.5)} ${n1(ox + k0[0])},${n1(oy - k0[1] + 5.5)}" fill="url(#gg-knurl)"/>`;
-    g += cyl(hx1, hx1 + COL, 9, 'url(#gg-cyl)');
-    g += head(xr - HL, xr, true) + '</g>';
-  }
-  return `<svg class="plate-fan db-fan" viewBox="0 0 ${n1(W)} ${H}" role="img" aria-label="${n === 2 ? `2 hantle po ${s} kg` : `Hantel ${s} kg`}">${gearDefs()}${g}</svg>`;
-}
 // Serie rozgrzewkowe do ciężaru roboczego: z gryfem — pusty gryf, 50%, 70%, 85%; bez gryfu — 50% i 75%.
 // v2.0.23: wspólne dla menu ćwiczenia i przycisku „＋ Rozgrzewka”. Ciężar roboczy: wpisany, z podpowiedzi albo z poprzedniego razu.
 function addWarmup(w, it) {
@@ -3113,15 +3033,15 @@ const SHEETS = {
     const keep = s.plKeep || 0, cg = !!s.clampGo; s.plKeep = 0; s.clampGo = 0; // v2.0.2: wspólne talerze zostają, reszta zjeżdża i wjeżdża
     if (isBwSheet(s)) {
       const band = s.bwm === 'band';
-      let b = kbDefs() + `<p class="plates-kg">${kg ? (gearSign(s) < 0 ? '−' : '+') + fmt(kg, 2) : '—'} kg</p>`;
+      let b = `<p class="plates-kg">${kg ? (gearSign(s) < 0 ? '−' : '+') + fmt(kg, 2) : '—'} kg</p>`;
       b += `<div class="seg" role="tablist" aria-label="${bwTitle(s)}">${[['belt', 'Pas'], ['band', 'Guma']].map(([k, l]) => `<button class="${(s.bwm || 'belt') === k ? 'on' : ''}" role="tab" aria-selected="${(s.bwm || 'belt') === k}" data-a="bwMode" data-v="${k}">${l}</button>`).join('')}</div>`;
       if (band) {
         const L = BANDS.map((x) => x[0]);
-        b += L.includes(kg) ? bandSvg(kg) : `<p class="center muted kb-miss">${kg ? `Nie ma gumy ${fmt(kg, 2)} kg` : 'Dotknij gumę'}</p>`;
-        return gearWrap(bwTitle(s), b + sizeGrid(L, kg, bandMini, 'Gumy') + gearNudgeHtml('Słabsza', 'Mocniejsza'));
+        b += L.includes(kg) ? objSvg('g', L, kg, `Guma ${fmt(kg, 2)} kg`) : objMiss(kg ? `Nie ma gumy ${fmt(kg, 2)} kg` : 'Dotknij gumę');
+        return gearWrap(bwTitle(s), b + sizeGrid(L, kg, 'mg', 'Gumy') + gearNudgeHtml('Słabsza', 'Mocniejsza'));
       }
       const r = { out: plCur(s, plGeo(s)), rest: 0 }; r.rest = Math.max(0, Math.round((kg - plSum(r.out)) * 100) / 100);
-      b += plateFanSvg(r.out, keep, 'Na pasie', { belt: true, tap: true, clampGo: cg, bump: isBump(s.exId) });
+      b += beltSvg(r.out, keep, isBump(s.exId));
       b += `<p class="center small muted">${r.out.length ? `${r.out.length} ${plural(r.out.length, 'talerz', 'talerze', 'talerzy')} na pasie${r.rest ? ` · brakuje ${fmt(r.rest, 2)} kg` : ''}` : 'Dotknij talerz na stojaku'}</p>`;
       return gearWrap('Dociążenie', b + rackHtml(1, isBump(s.exId)) + gearNudgeHtml('2,5 kg', '2,5 kg'));
     }
@@ -3135,10 +3055,10 @@ const SHEETS = {
     }
     if (now === 'kb') return gearWrap(title, b + kettleHtml(kg) + gearNudgeHtml('Mniejsza', 'Większa'));
     if (mode) {
-      if (kg > 0 && kg <= DB_MAX) b += dumbbellSvg(kg, mode);
-      else b += `<p class="center muted kb-miss">${kg > DB_MAX ? `Hantle są do ${DB_MAX} kg` : 'Dotknij hantel'}</p>`;
+      if (kg > 0 && kg <= DB_MAX) b += DB_SIZES.includes(kg) ? objSvg('d', DB_SIZES, kg, mode === 2 ? `2 hantle po ${fmt(kg, 2)} kg` : `Hantel ${fmt(kg, 2)} kg`, mode) : objMiss(`Nie ma hantla ${fmt(kg, 2)} kg`, 1);
+      else b += objMiss(kg > DB_MAX ? `Hantle są do ${DB_MAX} kg` : 'Dotknij hantel', 1);
       if (mode === 2 && kg) b += `<p class="center small muted">2 × ${fmt(kg, 2)} kg · razem ${fmt(kg * 2, 2)} kg</p>`;
-      return gearWrap(title, b + sizeGrid(DB_SIZES, kg, dbMini, 'Hantle') + gearNudgeHtml(kg <= 10 ? '1 kg' : '2,5 kg', kg < 10 ? '1 kg' : '2,5 kg'));
+      return gearWrap(title, b + sizeGrid(DB_SIZES, kg, 'md', 'Hantle') + gearNudgeHtml(kg <= 10 ? '1 kg' : '2,5 kg', kg < 10 ? '1 kg' : '2,5 kg'));
     }
     const one = now === 'sleeve', n = one ? 1 : 2, bar = barOf(s.exId), own = exById(s.exId).custom;
     const bars = now === 'plates' ? [] : now === 'bar' && !own ? [10, 15, 20] : [0, 10, 15, 20]; // 2.4.0: sztanga zawsze ma gryf, maszyna go nie ma
@@ -3147,7 +3067,7 @@ const SHEETS = {
     const bump = isBump(s.exId);
     b += `<div class="seg" role="tablist" aria-label="Rodzaj talerzy">${[[0, 'Stalowe'], [1, 'Bumpery']].map(([v, l]) => `<button class="${v === +bump ? 'on' : ''}" role="tab" aria-selected="${v === +bump}" data-a="plStyle" data-v="${v}">${l}</button>`).join('')}</div>`;
     const r = { out: plCur(s, { bar, n }), rest: 0 }; r.rest = kg >= bar ? Math.max(0, Math.round((kg - bar - plSum(r.out) * n) * 100) / 100) : 0;
-    b += plateFanSvg(r.out, keep, one ? 'Na jedną końcówkę' : 'Na każdą stronę', { tap: true, clampGo: cg, bump });
+    b += barbellSvg(r.out, keep, one ? 'Na jedną końcówkę' : 'Na każdą stronę', { tap: true, clampGo: cg, bump });
     if (kg && kg < bar) b += '<p class="center small muted">Mniej niż sam gryf</p>';
     else if (!r.out.length) b += `<p class="center small muted">${kg && r.rest ? `Za mało na talerze (brakuje ${fmt(r.rest, 2)} kg)` : 'Dotknij talerz na stojaku'}</p>`;
     else {
