@@ -4,7 +4,7 @@
 const VERSION = '3.0.0';
 // BUILD: ukryty numer wgrania. Greg nie chce dopisków do wersji (2026-12-11) — gdy poprawka idzie pod tym samym
 // numerem, podbij BUILD (tu i w app.js). Inaczej sw.js się nie zmienia i iPhone zostaje na starych plikach.
-const BUILD = 18;
+const BUILD = 19;
 const CACHE = 'greg-gym-' + VERSION + '-' + BUILD;
 const FILES = [
   './',
@@ -28,9 +28,9 @@ const FILES = [
 // Znacznik wgrania: numer, pod którym plik ostatnio się zmienił (jest też w samym pliku). Zmieniasz plik → nowy numer w nim i tutaj.
 // Gdy na stronie leży stary plik, nowa wersja się nie instaluje — telefon zostaje na poprzedniej i spróbuje po dograniu.
 const MARKS = {
-  './': '3.0.0-18',
-  './index.html': '3.0.0-18',
-  './app.css': '3.0.0-18',
+  './': '3.0.0-19',
+  './index.html': '3.0.0-19',
+  './app.css': '3.0.0-19',
   './app.js': `const BUILD = ${BUILD};`,
   './body.js': '3.0.0-18',
   './body3d.js': '3.0.0-18',

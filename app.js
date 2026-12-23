@@ -3,7 +3,7 @@
 'use strict';
 
 const VERSION = '3.0.0';
-const BUILD = 18; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const BUILD = 19; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -2947,10 +2947,13 @@ function splashEnd() {
   const go = () => {
     if (!el.isConnected || el.classList.contains('out')) return;
     el.classList.add('out');
-    setTimeout(() => { el.remove(); document.documentElement.classList.remove('launch'); }, 340);
+    setTimeout(() => { el.remove(); document.documentElement.classList.remove('launch'); }, 180);
   };
   el.addEventListener('pointerdown', go);
-  setTimeout(go, Math.max(0, 1150 - performance.now()));
+  // Znika, gdy obrót naprawdę się skończył (nie po stałym czasie od otwarcia); setTimeout = zapas.
+  const turn = el.querySelector('svg').getAnimations?.()[0];
+  if (turn) turn.finished.then(go, go);
+  setTimeout(go, turn ? 1500 : 500);
 }
 
 function pickerList() {
