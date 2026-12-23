@@ -3,7 +3,7 @@
 'use strict';
 
 const VERSION = '3.0.0';
-const BUILD = 21; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const BUILD = 22; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -1195,7 +1195,7 @@ const stepOf = (exId) => S.stack[exId] || 5;
 const stackSign = (exId) => (exId === 'assisted-pull-up' ? -1 : 1); // asysta zapisywana na minusie
 const ST_P = 33.8, ST_LIFT = 14, ST_Y = 58; // odstęp sztabek, uniesienie, środek pierwszej (punkty; 940 na metr)
 let stPrev = null;
-const stImg = (k, ex = '') => { const [x, y, w, h] = GEAR_IMG[k]; return `<img class="st-i" src="gear/${k}.webp" alt="" style="left:${n2(x / 3)}px;top:${n2(y / 3)}px;width:${n2(w / 3)}px;height:${n2(h / 3)}px${ex}">`; };
+const stImg = (k, ex = '') => { const [x, y, w, h] = GEAR_IMG[k]; return `<img class="st-i" src="${gearUrl(k)}" alt="" style="left:${n2(x / 3)}px;top:${n2(y / 3)}px;width:${n2(w / 3)}px;height:${n2(h / 3)}px${ex}">`; };
 function stackHtml(kg, step) {
   gearWarm(/^r/);
   const pin = kg > 0 ? Math.floor(kg / step + 1e-9) * step : 0, add = Math.round((kg - pin) * 100) / 100, max = Math.floor(STACK_MAX / step), at = Math.min(max, Math.round(pin / step));
@@ -1329,6 +1329,22 @@ function textW(str, size, ls) {
 }
 const plateFs = (p) => n1((6 + PLATE_FACE[p][0] * 0.2) * 1.38); // v1.12.4 (Greg): napis rośnie z talerzem; v2.0.3: krój wąski → o 12% większy
 const plateKgFs = (p) => n1(Math.max(6, (3 + PLATE_FACE[p][0] * 0.1) * 1.1));
+// BUILD 22: wszystkie obrazy sprzętu w jednym pliku `gear.bin` (`tools/pack_gear.py`) — 91 osobnych pobrań GitHub odrzucał (kod 429).
+// Zanim plik się wczyta, obraz jest pusty (`data:,nazwa`); po wczytaniu gearLoad podmienia puste w otwartym oknie.
+let gearBlob = null;
+function gearUrl(k) { return gearBlob && gearBlob[k] || `data:,${k}`; }
+async function gearLoad(left = 3) {
+  try {
+    const r = await fetch('gear.bin'); if (!r.ok) throw new Error(r.status);
+    const buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true), f = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))).f, b = {};
+    for (const k of Object.keys(f)) b[k] = URL.createObjectURL(new Blob([new Uint8Array(buf, 4 + n + f[k][0], f[k][1])], { type: 'image/webp' }));
+    gearBlob = b;
+    for (const e of document.querySelectorAll('img[src^="data:,"]')) e.src = gearUrl(e.getAttribute('src').slice(6));
+    for (const e of document.querySelectorAll('image[href^="data:,"]')) e.setAttribute('href', gearUrl(e.getAttribute('href').slice(6)));
+    for (const e of document.querySelectorAll('.gi')) { const m = e.style.backgroundImage.match(/data:,(\w+)/); if (m) e.style.backgroundImage = `url(${gearUrl(m[1])})`; }
+  } catch (e) { if (left > 1) setTimeout(() => gearLoad(left - 1), 5000); }
+}
+if (typeof document !== 'undefined' && typeof fetch === 'function' && typeof Blob === 'function') gearLoad();
 // 3.0.0 BUILD 20 (Greg: „dlaczego sprzęt jest dalej starej jakości”): gryf z talerzami z obrazów modeli 3D natywnej Siłki (`gear/`, `tools/export_web_gear.sh`).
 // Obrazy są bez perspektywy, więc część przesunięta wzdłuż gryfu o x metrów leży na ekranie dokładnie x · GX. Położenie: [lewo, góra, szer., wys.]
 // względem środka części, w pikselach (3 na punkt).
@@ -1347,13 +1363,13 @@ const GEAR_T = { s: { 25: [0.225, 0.027], 20: [0.225, 0.022], 15: [0.225, 0.018]
 const gearKey = (p, bump) => (p < 5 ? 'c' : bump ? 'b' : 's');
 const n2 = (v) => Math.round(v * 100) / 100;
 const gearAt = (x) => `translate(${n2(x * GX[0])} ${n2(x * GX[1])})`;
-const gearImg = (k, ex = '') => { const [x, y, w, h] = GEAR_IMG[k]; return `<image href="gear/${k}.webp" x="${n2(x / 3)}" y="${n2(y / 3)}" width="${n2(w / 3)}" height="${n2(h / 3)}"${ex}/>`; };
+const gearImg = (k, ex = '') => { const [x, y, w, h] = GEAR_IMG[k]; return `<image href="${gearUrl(k)}" x="${n2(x / 3)}" y="${n2(y / 3)}" width="${n2(w / 3)}" height="${n2(h / 3)}"${ex}/>`; };
 // okrąg w płaszczyźnie talerza (promień w metrach), widziany kamerą obrazów
 const gearCirc = (r, ex = '', dy = 0) => `<circle r="${n2(r * GEAR_U)}" transform="translate(0 ${dy}) matrix(-.6346 .1833 0 -.9714 0 0)"${ex}/>`;
 const gearKept = {}; let gearCam = ''; // obrazy trzymane w pamięci, żeby talerze nie mrugały przy każdym stuknięciu; ostatni kadr
 function gearWarm(re) { // re = które obrazy; gryf i pas rozpakowane od razu, reszta tylko pobrana (jest ich dużo)
-  if (typeof Image !== 'function') return;
-  for (const k of Object.keys(GEAR_IMG)) if (re.test(k) && !gearKept[k]) { const i = gearKept[k] = new Image(); i.src = `gear/${k}.webp`; if (/^(bar|clamp|ch|h|[sbcr]\d|r)/.test(k) && i.decode) i.decode().catch(() => {}); }
+  if (typeof Image !== 'function' || !gearBlob) return;
+  for (const k of Object.keys(GEAR_IMG)) if (re.test(k) && !gearKept[k]) { const i = gearKept[k] = new Image(); i.src = gearUrl(k); if (/^(bar|clamp|ch|h|[sbcr]\d|r)/.test(k) && i.decode) i.decode().catch(() => {}); }
 }
 // keep = ile pierwszych talerzy zostaje bez ruchu; o.tap = talerz zdejmowany stuknięciem, o.clampGo = zacisk wjeżdża, o.bump = bumpery.
 function barbellSvg(plates, keep = 0, label = 'Na każdą stronę', o = {}) {
@@ -1392,7 +1408,7 @@ function barbellSvg(plates, keep = 0, label = 'Na każdą stronę', o = {}) {
 }
 // Talerz na stojaku: ten sam obraz co na gryfie; małe trochę powiększone, żeby 0,25 kg nie było kropką.
 const rackPlate3D = (p, bump) => { const k = gearKey(p, bump), n = k + Math.round(p * 100), [, , w, h] = GEAR_IMG[n], s = (h + (598 - h) * 0.42) / 598;
-  return `<img src="gear/${n}.webp" alt="" width="${w}" height="${h}" style="height:${n1(42 * s)}px">`; };
+  return `<img src="${gearUrl(n)}" alt="" width="${w}" height="${h}" style="height:${n1(42 * s)}px">`; };
 // Kettla, hantel, guma: cały przedmiot z cieniem. Pole zawsze tej samej wysokości, więc siatka pod spodem nie skacze.
 const objMiss = (t, low) => `<div class="obj3d-miss${low ? ' low' : ''}"><p class="center muted">${t}</p></div>`;
 let objLast = '';
@@ -1400,12 +1416,12 @@ function objSvg(kind, list, kg, label, n = 1) {
   const k = kind + (kind === 'd' ? Math.round(kg * 10) : kg), [, , w0, h0] = GEAR_IMG[k], key = k + '/' + n, go = objLast !== key; objLast = key;
   gearWarm(new RegExp(`^${kind}\\d`));
   const f = (n === 2 ? 0.62 : kind === 'd' ? 0.84 : kind === 'k' ? 0.92 : 1) / 3, w = w0 * f, h = h0 * f, W = 343, H = kind === 'd' ? 184 : 206;
-  const at = (x, y, d) => `<g class="ob${go ? ' go' : ''}" style="--d:${d}ms"><image href="gear/${k}.webp" x="${n2(x)}" y="${n2(y)}" width="${n2(w)}" height="${n2(h)}"/></g>`;
+  const at = (x, y, d) => `<g class="ob${go ? ' go' : ''}" style="--d:${d}ms"><image href="${gearUrl(k)}" x="${n2(x)}" y="${n2(y)}" width="${n2(w)}" height="${n2(h)}"/></g>`;
   // dwa hantle: drugi za pierwszym, w głębi po prawej
   const dx = w * 0.27, dy = Math.min(h * 0.32, H - h), g = n === 2 ? at((W - w) / 2 + dx, (H - h - dy) / 2, 0) + at((W - w) / 2 - dx, (H - h + dy) / 2, 70) : at((W - w) / 2, (H - h) / 2, 0);
   return `<svg class="plate-fan obj3d" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${g}</svg>`;
 }
-const gearMini = (sheetImg, list, v) => `<i class="gi" aria-hidden="true" style="background-image:url(gear/${sheetImg}.webp);background-size:${list.length * 44}px 44px;background-position:${-44 * list.indexOf(v)}px 50%"></i>`;
+const gearMini = (sheetImg, list, v) => `<i class="gi" aria-hidden="true" style="background-image:url(${gearUrl(sheetImg)});background-size:${list.length * 44}px 44px;background-position:${-44 * list.indexOf(v)}px 50%"></i>`;
 // Pas: talerze na łańcuchu. Oś talerzy na ekranie = BX; tylny łańcuch stoi, przedni i kadr dojeżdżają do grubości stosu.
 const BX = [0.5269 * GEAR_U, 0.1424 * GEAR_U], beltAt = (x) => `translate(${n2(x * BX[0])}px, ${n2(x * BX[1])}px)`;
 const beltCirc = (r, ex = '', dy = 0) => `<circle r="${n2(r * GEAR_U)}" transform="translate(0 ${dy}) matrix(-.8499 .0883 0 -.9859 0 0)"${ex}/>`;
@@ -4703,7 +4719,9 @@ const ACTIONS = {
     const st = el && el.querySelector('.upd'), say = (t) => { if (st) { st.textContent = t; st.classList.toggle('ok', t === 'Aktualna'); } };
     say('Sprawdzam…');
     try {
-      const txt = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text();
+      const res = await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' });
+      if (res.status === 429) { say('Sprawdź'); toast('Strona chwilowo zajęta — spróbuj za kilka minut'); return; } // limit pobrań GitHuba
+      const txt = await res.text();
       const m = txt.match(/const VERSION = '([\d.]+)'/), bm = txt.match(/const BUILD = (\d+)/);
       if (!m) throw new Error('brak wersji');
       const c = cmpVer(m[1], VERSION);
