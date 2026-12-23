@@ -109,8 +109,9 @@ function miniArea(vals, col, cum = false) {
 // Regularność: treningi, tygodnie z rzędu z celem. Objętość i bieg: tony, najdłuższy jeden bieg, kilometry łącznie. Liczone chronologicznie z całej historii,
 // wagą i wiekiem z dnia treningu — zdobyty kamień nie znika, gdy waga albo wiek się zmienią.
 const MS_STR = [5, 10, 25, 50, 75, 90, 95, 99];
-const MS_N = [1, 10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000];
-const MS_T = [1, 5, 10, 25, 50, 100, 250, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000];
+// Treningi i objętość: najwyższy stopień w ok. 8 lat przy 2 treningach w tygodniu (Greg, 2026-12-23).
+const MS_N = [1, 10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 800];
+const MS_T = [1, 5, 10, 25, 50, 100, 250, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000];
 const MS_RUN = [5, 10, 15, 21.0975, 42.195]; // jeden bieg: półmaraton = platyna, maraton = diament (Greg, 2026-12-22)
 const MS_FOOD = [7, 30, 90, 180, 365, 730]; // dni z zapisanym jedzeniem, bez wymogu ciągłości (Greg, 2026-12-22)
 const MS_FOOD_MIN = 800; // kcal: mniej = dzień zapisany tylko w części, nie liczy się
@@ -120,7 +121,7 @@ const MS_WEEKS = [4, 8, 12, 26, 52, 104];
 // Rzadkość = materiał talerza (medal.js). Trzy boje: ilu debiutantów osiąga stopień (≥75% brąz, ≥25% srebro, 10% złoto, 5% platyna, 1% diament).
 // Reszta nie ma danych o innych, więc poziom wynika z trudności stopnia: [od którego srebro, złoto, platyna, diament].
 const MS_TIER = ['Brąz', 'Srebro', 'Złoto', 'Platyna', 'Diament'];
-const MS_CUT = { str: [50, 90, 95, 99], pull: [10, 20, 25, 30], n: [100, 300, 750, 1500], weeks: [12, 26, 52, 104], food: [90, 180, 365, 730], t: [100, 750, 2000, 5000], run: [10, 15, 21, 42], km: [100, 500, 1000, 2000] };
+const MS_CUT = { str: [50, 90, 95, 99], pull: [10, 20, 25, 30], n: [100, 250, 500, 800], weeks: [12, 26, 52, 104], food: [90, 180, 365, 730], t: [100, 750, 2000, 4000], run: [10, 15, 21, 42], km: [100, 500, 1000, 2000] };
 const msTier = (k, x) => (MS_CUT[k] || MS_CUT.str).filter((c) => x >= c).length;
 // Opisy rzeczowe, bez porównań do przedmiotów (Greg, 2026-12-20: „profesjonalnie, nie na śmieszno”).
 const kgT = (kg) => kg >= 1000 ? `${fmt(kg / 1000, 1)} t` : `${fmt(kg, 0)} kg`;
