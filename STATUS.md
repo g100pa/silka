@@ -1,10 +1,15 @@
 # Status: Siłka (dawniej GREG Gym)
-_Ostatnia aktualizacja: 2026-12-23 (strona BUILD 24: sprzęt w jednym pliku i nowe progi treningów i objętości, czeka na wgranie)_
+_Ostatnia aktualizacja: 2026-12-23 wieczór (BUILD 25: ruch, rower, schody, „Stratosfera”, dni przy osiągnięciach; czeka na wgranie)_
 
 ## Teraz (2026-12-23)
 - ✅ **3.0.0 BUILD 19 wgrane przez Grega** (animacja startu; `sw.js` online = 19, `curl` 2026-12-23).
-- **BUILD 24 gotowe do wgrania (zastępuje 21–23):** `gear.bin`, `app.css`, `app.js`, `profile.js`, `eggs.js`, na końcu `sw.js`. Nowość: tylko treningi (800) i objętość (5000 t) mają niższe progi; ta sama zmiana w `native/Silka/Web/`, natywna niezbudowana.
-  - **Dlaczego:** po 21 Greg miał „Nie udało się sprawdzić wersji”; GitHub odpowiadał kodem 429 (limit pobrań) także mnie (ok. 13:00). Prawdopodobna przyczyna: 109 plików naraz przy każdej próbie; teraz 19. Nie wiadomo, który BUILD jest online — sprawdzić jednym `curl`, gdy limit puści (bez serii zapytań).
+- **BUILD 25 gotowe do wgrania (zastępuje 21–24):** `gear.bin`, `app.css`, `app.js`, `body.js`, `profile.js`, `eggs.js`, `exercises.js`, `voice.js`, na końcu `sw.js`.
+  - **Nowe w obu wersjach:** mocniejszy ruch (przyciski wciskają się, jeden zestaw animacji), Rower (typ, rekordy, kamienie), Schody (piętra + czas), ukryte „Stratosfera” (39 km po schodach, razem 22), dni do zdobycia przy każdym osiągnięciu. Niższe progi treningów (800) i objętości (5000 t).
+  - **Tylko natywna:** Rower z GPS, talerze wjeżdżają po kolei i dobijają, odliczanie 3-2-1, puchar spada na rekord, mięśnie zapalają się na koniec treningu; tętno na żywo z pasa jest główne, tętno ze Stravy schowane jako zapas.
+  - **Sprawdzone:** strona 393×852: 68 ekranów, 0 błędów; symulator: ✓ → przerwa → talerze, koniec przerwy, rekord, podsumowanie, start z planu, Rower z GPS na próbnej trasie, Schody, kamienie, Profil.
+  - **Niesprawdzone:** iPhone (wibracje, płynność), „Ogranicz ruch”, Safari, rower ze Zdrowia, ekran blokady po zmianach, zapis tętna ze Stravy (sam wygląd okna obejrzany).
+  - **Do sprawdzenia na iPhonie:** po „Rozpocznij” i „Zakończ trening” w symulatorze jest ok. 1 s pauzy, zanim ruszy animacja.
+  - **Dlaczego:** sprzęt w jednym pliku, bo po 21 Greg miał „Nie udało się sprawdzić wersji”; GitHub odpowiadał kodem 429 (limit pobrań) także mnie (ok. 13:00). Prawdopodobna przyczyna: 109 plików naraz przy każdej próbie; teraz 19. Nie wiadomo, który BUILD jest online — sprawdzić jednym `curl`, gdy limit puści (bez serii zapytań).
   - **Cały sprzęt na stronie z modeli 3D natywnej** (Greg: „masz zrobić wszystko”): gryf, stojak, hantle (1 i 2), kettle, pas, gumy, szafa, miniatury w siatkach. Stare rysunki usunięte z kodu. Podgląd: `docs/previews/2026-12-23-strona-sprzet-3d.jpg`.
   - Sprawdzone: 375×812 (bez przewijania), dotyk i − / +, komplet plików offline, ruch szafy, pasa i hantli w Safari w symulatorze, 0 błędów. **Niesprawdzone:** prawdziwy iPhone, „Ogranicz ruch”.
   - Natywna: napisy na pasie obrócone, żeby łańcuch ich nie zasłaniał (obejrzane w symulatorze).
@@ -23,11 +28,11 @@ _Ostatnia aktualizacja: 2026-12-23 (strona BUILD 24: sprzęt w jednym pliku i no
 - **Zadanie na później (Greg, 2026-12-22):** ten sam stan zapisu zawsze na stronie i w natywnej, nawet gdy zapomni — najpierw sprawdzić możliwe drogi i dać mu wybór.
 - **Audyt:** 31 pozycji sprawdzonych i odhaczonych; reszta poprawiona w kodzie, ale **nieklikana** ([lista](docs/audit-2026-12-22.md), znak `[ ]`).
 - **Niesprawdzone:** −/+ i ✓ na ekranie blokady po ostatnich zmianach; odcień znaku przy starcie natywnej (w symulatorze ekran systemowy jest bardziej zielony niż apka, zmiana pliku nic nie daje → obejrzeć na iPhonie); start natywnej w symulatorze ok. 2,1 s (Release).
-- **Następny krok:** Greg wgrywa BUILD 22 i ogląda sprzęt na iPhonie → natywna na iPhone kablem.
+- **Następny krok:** Greg wgrywa BUILD 25 i ogląda sprzęt na iPhonie → natywna na iPhone kablem.
 
 ## Gdzie jesteśmy
 - **Na stronie:** 3.0.0 BUILD 19 albo 21 (niesprawdzone, limit GitHuba).
-- **Lokalnie: 3.0.0 BUILD 22** (lista do wgrania wyżej).
+- **Lokalnie: 3.0.0 BUILD 25** (lista do wgrania wyżej).
 - **Niesprawdzone na iPhonie:** wibracje, przechylenie, pas, mikrofon, Zdrowie.
 - **GSiłka = natywna Siłka 3.0.0 (Xcode, `native/`)** — dane osobne od strony; treningi zapisywać tylko na stronie, dopóki nie zdecydujemy o przejściu — zakres z ankiety „po bandzie” (MEMORY → Natywna Siłka). Darmowe Apple ID sprawdzone: wszystko wybrane działa.
   - ✅ **N1 szkielet:** projekt (apka + rozszerzenie widżetów, App Group), model = format kopii (7 kopii z `data/` wraca 1:1), magazyn w pliku, 5 kart (systemowe szkło iOS 26), Ćwiczenia (lista + szukanie), Profil: Zrób kopię / Przywróć, szkic Live Activity. Buduje się w symulatorze (iPhone 18 Pro).
@@ -55,7 +60,7 @@ _Ostatnia aktualizacja: 2026-12-23 (strona BUILD 24: sprzęt w jednym pliku i no
    3b. ✅ (2026-12-22) Przegląd ekranów, test klikany, strona 2.8.0.
    4. **Następne: instalacja natywnej na iPhonie Grega (kabel)** i test pasa, mikrofonu, wibracji, Zdrowia.
 - **Audyt natywnej** (7 agentów, pełna jakość) — pakiet 3.0 gotowy, można zaczynać; przed iPhonem; start na słowo Grega: [plan](docs/audit-plan.md).
-1. Greg: wgrać BUILD 22 (`gear.bin`, `app.css`, `app.js`, na końcu `sw.js`); ikony na ekranie nie usuwać (kasuje dane).
+1. Greg: wgrać BUILD 25 (lista na górze); ikony na ekranie nie usuwać (kasuje dane).
 2. Greg: test 3.0.0 na iPhonie (ostatnia kopia w `data/`: 2026-12-23).
 - Budowa: `xcodebuild -project native/Silka.xcodeproj -scheme Silka -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath <scratchpad>/silka-dd build`. Ekrany bez klikania (DEBUG): `-tab …`, `-route …`, `-sheet …`, `-per …` (`UI/Desk.swift` → `DebugRoute`). Dane symulatora przywrócone.
 

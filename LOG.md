@@ -1,6 +1,12 @@
 # Dziennik: Siłka (dawniej GREG Gym)
 _Najnowsze na górze. Format: `## RRRR-MM-DD — temat sesji` + 2–5 linii: co zrobiliśmy, co dalej._
 
+## 2026-12-23 (7) — ruch, rower, schody, „Stratosfera” (strona BUILD 25 i natywna)
+- Greg: przejścia „premium i tuff”, obie wersje, strona prościej. Jeden zestaw ruchu, przyciski wciskają się, talerze dobijają po kolei, jedna oś czasu po ✓. Nowe: rower z kamieniami, schody, ukryte „Stratosfera”, dni przy każdym osiągnięciu.
+- Poprawione przy oglądaniu nagrań klatka po klatce: mięśnie w podsumowaniu świeciły od razu zamiast się zapalać; zdejmowany talerz był ucinany na krawędzi sceny; kamienie przy zakończeniu liczyły się cztery razy zamiast dwóch.
+- Raz użyci agenci (4, tylko do czytania: przegląd ruchu). Dane symulatora przywrócone.
+- Dalej: Greg wgrywa BUILD 25; natywna na iPhone kablem.
+
 ## 2026-12-23 — progi odznaczeń
 Szacunek czasu, potem obniżone progi (strona i kopia natywna), BUILD 23. Sprawdzona tylko składnia. Dalej: Greg wgrywa na GitHub.
 Później tego dnia: Greg cofnął zmiany w ćwiczeniach; zostały tylko treningi i objętość, BUILD 24.

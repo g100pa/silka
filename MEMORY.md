@@ -69,7 +69,13 @@ _Tylko trwałe fakty, zasady i preferencje (ładuje się z CLAUDE.md — trzymaj
 
 - (2026-12-23) **Sprzęt na stronie też ma mieć jakość natywnej** (Greg: „dlaczego sprzęt jest dalej starej jakości”). Droga: obrazy z modeli 3D bez perspektywy, każda część osobno — `tools/export_web_gear.sh` (kod `GearWebExport` w `Gear3DPreview.swift`) → `src/gear/`, składają `barbellSvg`, `beltSvg`, `objSvg`, `stackHtml` w `app.js`; liczby z `gear.json` → `GEAR_IMG`. Od BUILD 22 na stronę idzie jeden plik `gear.bin` (`tools/pack_gear.py <znacznik>`; `src/gear/` = źródło, nie wgrywać): **mało plików w paczce, bo GitHub Pages ogranicza liczbę pobrań (429)**; nie sprawdzać strony seriami `curl`; test podglądu: najpierw wyrejestrować service workera, bo trzyma stare pliki. Gdy strona ma z czegoś zrezygnować względem natywnej, mówię o tym Gregowi od razu.
 
+- (2026-12-23) **Strona prostsza niż natywna** (Greg): na stronę idą uproszczone wersje ruchu albo żadne. Zrezygnowane na stronie: rośnięcie kafelka w ekran, powrót tytułu w locie, cofanie z dowolnego miejsca.
+- (2026-12-23) **Ruch „premium i tuff”:** przycisk się wciska (nie pęcznieje i nie świeci), ciężkie rzeczy dobijają raz, koniec przerwy to jedno uderzenie; bez poświat i dodatkowych iskier.
+- (2026-12-23) **Rower i schody (Greg):** rower = typ `ride` (dystans, czas, km/h), kamienie „Najdłuższa jazda” i „Rower łącznie”; schody = typ `floors` (piętra w polu `r`, czas). Ukryte „Stratosfera” = 13 000 pięter × 3 m (3 m na piętro to moje założenie); „39 km”, bo podawane są dwie wysokości skoku (39 045 i 38 969 m, z pamięci).
+- (2026-12-23) **Dni przy każdym osiągnięciu (Greg):** od pierwszego treningu, dieta od pierwszego zapisu jedzenia. Ukrytych jest teraz 22.
+
 ## Natywna Siłka (Xcode) — fakty
+- (2026-12-23) **Tętno: główne jest na żywo z pasa;** ze Stravy schowane, jako zapas przy błędzie połączenia (Greg).
 - (2026-12-23) **Pismo tylko z drabinki** `Step` (88/56/36/28/22/17/15/13, `Shared/Theme.swift`); `free:` wyłącznie widżety, ekran blokady, pierścienie i obrazek do udostępnienia. **Zmiana ekranu lub sprzętu 3D = po kolei** (stary gaśnie, potem nowy), nie przenikanie: napisy się mieszają, a dwie sceny RealityKit naraz opóźniają nową.
 - (2026-12-22) **Kolory w natywnej:** wykresy srebrne z białym ostatnim punktem (`Theme.chart`); limonka = pracujące mięśnie, główna akcja, rok w kratkach, postęp celu; czerwień i pomarańcz mięśni tylko na karcie Ciało. Stuknięcie sceny sprzętu otwiera okno sprzętu.
 - (2026-12-22) **Greg: natywną ulepszamy wizualnie „na maksa”; mówić mu, co da się przenieść na stronę.** Zasady z pilota: świecą tylko partie z podpisu (maks. 4), kolor jak w „Mięśnie”; sprawdzać na prawdziwym planie Grega (na danych testowych nie było widać kiczu).
