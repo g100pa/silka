@@ -1,8 +1,13 @@
 # Status: Siłka (dawniej GREG Gym)
-_Ostatnia aktualizacja: 2026-12-23 00:30 (natywna: plan wyglądu prawie skończony; strona 3.0.0 BUILD 18 czeka na wgranie)_
+_Ostatnia aktualizacja: 2026-12-23 (strona BUILD 24: sprzęt w jednym pliku i nowe progi treningów i objętości, czeka na wgranie)_
 
 ## Teraz (2026-12-23)
-- **3.0.0 BUILD 18 gotowe do wgrania przez Grega.** Doszło z natywnej: srebrne wykresy, rok w dwóch połowach, sylwetki w Historii, pas partii w Ćwiczeniach, rekordy biegu na dystansach, bieg jako dystans · czas · tempo, pracujące mięśnie na limonkowo (czerwień tylko na karcie Ciało); poprawiony przycięty tytuł kalendarza. Automat 64 ekranów × 2 rozmiary: 0 błędów (potem zmienione już tylko kolory mięśni). Blokada niepełnego wgrania sprawdzona przy BUILD 17; w 18 sprawdzone tylko numery w plikach.
+- ✅ **3.0.0 BUILD 19 wgrane przez Grega** (animacja startu; `sw.js` online = 19, `curl` 2026-12-23).
+- **BUILD 24 gotowe do wgrania (zastępuje 21–23):** `gear.bin`, `app.css`, `app.js`, `profile.js`, `eggs.js`, na końcu `sw.js`. Nowość: tylko treningi (800) i objętość (5000 t) mają niższe progi; ta sama zmiana w `native/Silka/Web/`, natywna niezbudowana.
+  - **Dlaczego:** po 21 Greg miał „Nie udało się sprawdzić wersji”; GitHub odpowiadał kodem 429 (limit pobrań) także mnie (ok. 13:00). Prawdopodobna przyczyna: 109 plików naraz przy każdej próbie; teraz 19. Nie wiadomo, który BUILD jest online — sprawdzić jednym `curl`, gdy limit puści (bez serii zapytań).
+  - **Cały sprzęt na stronie z modeli 3D natywnej** (Greg: „masz zrobić wszystko”): gryf, stojak, hantle (1 i 2), kettle, pas, gumy, szafa, miniatury w siatkach. Stare rysunki usunięte z kodu. Podgląd: `docs/previews/2026-12-23-strona-sprzet-3d.jpg`.
+  - Sprawdzone: 375×812 (bez przewijania), dotyk i − / +, komplet plików offline, ruch szafy, pasa i hantli w Safari w symulatorze, 0 błędów. **Niesprawdzone:** prawdziwy iPhone, „Ogranicz ruch”.
+  - Natywna: napisy na pasie obrócone, żeby łańcuch ich nie zasłaniał (obejrzane w symulatorze).
 - **Natywna „na maksa” (kierunek zatwierdzony przez Grega 2026-12-22):** większość pakietów 1–6 z [planu](docs/native-visual-plan.md) gotowa w symulatorze (tam lista, co zostało). Podgląd `docs/previews/2026-12-22-native-studio.png`. Nowe: sprzęt 3D bieżącej serii u góry treningu, podsumowanie z zapalającymi się mięśniami, rekord na gryfie (palec po wykresie zmienia talerze), srebrne wykresy, sylwetki w Historii, pas partii w Ćwiczeniach, rok w dwóch połowach.
   - ✅ 2026-12-23: płynne wejście „Rozpocznij” → trening, jedna drabinka pisma, talerz dobija i ugina gryf, odjazd kamery z partii, narastająca wibracja przy przytrzymaniu pola kg, zamiana gryf ↔ szafa bez pustej sceny (było 4–8 s).
   - Zostało (drobne): szeroka cyfra 0, spokojny zegar, łamiące się nazwy, listy bez ramek, nieruchomy obrazek sceny po 3 s (bateria).
@@ -10,16 +15,19 @@ _Ostatnia aktualizacja: 2026-12-23 00:30 (natywna: plan wyglądu prawie skończo
   - Niesprawdzone: iPhone (wibracje, płynność, bateria: scena treningu to ok. 20% procesora w symulatorze), ekran 375×812, „Ogranicz ruch”, przytrzymanie pola kg palcem, cofnięcie z partii gestem od krawędzi, wysokość okien „Cel tygodnia” i „Nazwa planu” po zmianie.
 - ✅ **Bieg z GPS w natywnej** (Greg: „tak, tylko w natywnej”; sprawdzony w symulatorze na próbnej trasie): przycisk „Bieg” pod „Rozpocznij”, mapa, dystans, tempo, tętno, pauza także z ekranu blokady, Dynamic Island, pasek na innych kartach; po biegu trasa, czas każdego kilometra, rekordy na 1/5/10 km, półmaratonie i maratonie (najszybszy odcinek, postoje wliczone). Zabicie apki nie gubi biegu. Ten sam bieg ze Stravy się nie dubluje. Kod: `Core/RunTracker.swift`, `Features/RunScreen.swift`.
   - **Niesprawdzone (tylko iPhone):** prawdziwy GPS w ruchu, bateria, działanie bez internetu, wibracje przy kilometrze, bieg w trakcie treningu siłowego (przycisk „Nagraj z GPS”).
+- **Waga Bluetooth w natywnej** (Greg potwierdził model, 2026-12-23): na karcie Ciało świeże ważenie otwiera okno z wynikiem → Zapisz; włącznik: Ustawienia → Waga Xiaomi albo „Połącz z wagą” w oknie wagi. Sprawdzone w symulatorze na pakietach z prawdziwej wagi tego modelu (DEBUG `-scale 1 -scaleOn YES`). **Niesprawdzone:** prawdziwa waga i iPhone, zgoda na Bluetooth, funty. Podgląd `docs/previews/2026-12-23-native-waga.png`.
+- **Tkanka tłuszczowa w natywnej** (2026-12-23): ekran Waga → zakres z 14 dni, z wagi i z talii, badanie DXA; w oknie wagi przełącznik „Po śnie, na czczo”; wzrost w Profilu. Testy wzorów 16/16, w symulatorze sprawdzone: zapis, brak danych, 3 z 5, wynik, DXA, usuwanie i „Cofnij”. **Niesprawdzone:** prawdziwa waga (czy opór tej wagi pasuje do wzoru), usunięcie badania DXA, zapis wzrostu z klawiatury. Podgląd `docs/previews/2026-12-23-native-tkanka.png`.
+  - Greg: wzrost i data urodzenia w Profilu, talia mierzona nad kością biodrową, 5 ważeń po śnie w 14 dni.
 - **Następne w natywnej: iPhone kablem** (test listy „niesprawdzone”), potem drobne z planu i „Nagraj z GPS” w treningu siłowym.
 - Poprawione w całej natywnej: góra i dół ekranu bez prześwitów, „Porównaj lata” (było puste), pierścień celu „W zasięgu”, ucięte dłonie. Niesprawdzone: iPhone (wibracja ✓, płynność), puchar przy rekordzie, „Ogranicz ruch”.
 - **Zadanie na później (Greg, 2026-12-22):** ten sam stan zapisu zawsze na stronie i w natywnej, nawet gdy zapomni — najpierw sprawdzić możliwe drogi i dać mu wybór.
 - **Audyt:** 31 pozycji sprawdzonych i odhaczonych; reszta poprawiona w kodzie, ale **nieklikana** ([lista](docs/audit-2026-12-22.md), znak `[ ]`).
 - **Niesprawdzone:** −/+ i ✓ na ekranie blokady po ostatnich zmianach; odcień znaku przy starcie natywnej (w symulatorze ekran systemowy jest bardziej zielony niż apka, zmiana pliku nic nie daje → obejrzeć na iPhonie); start natywnej w symulatorze ok. 2,1 s (Release).
-- **Następny krok:** Greg „Zrób kopię” → wgrywa 17 plików → natywna na iPhone kablem → pozostałe pozycje audytu natywnej.
+- **Następny krok:** Greg wgrywa BUILD 22 i ogląda sprzęt na iPhonie → natywna na iPhone kablem.
 
 ## Gdzie jesteśmy
-- **Na stronie:** **2.7.0 BUILD 13** (sprawdzone `curl` 2026-12-23).
-- **Lokalnie: 3.0.0 BUILD 18** (zawiera niewgrane 2.8.0 i 2.9.0). Lista do wgrania (17, porównane z `curl`): `index.html`, `app.css`, `app.js`, `body.js`, `body3d.js`, `exercises.js`, `voice.js`, `profile.js`, `share.js`, nowe `strength.js`, `medal.js`, `eggs.js`, `figure.bin`; do folderu `icons`: `icon-180.png`, `icon-192.png`, `icon-512.png`; **na końcu `sw.js`**.
+- **Na stronie:** 3.0.0 BUILD 19 albo 21 (niesprawdzone, limit GitHuba).
+- **Lokalnie: 3.0.0 BUILD 22** (lista do wgrania wyżej).
 - **Niesprawdzone na iPhonie:** wibracje, przechylenie, pas, mikrofon, Zdrowie.
 - **GSiłka = natywna Siłka 3.0.0 (Xcode, `native/`)** — dane osobne od strony; treningi zapisywać tylko na stronie, dopóki nie zdecydujemy o przejściu — zakres z ankiety „po bandzie” (MEMORY → Natywna Siłka). Darmowe Apple ID sprawdzone: wszystko wybrane działa.
   - ✅ **N1 szkielet:** projekt (apka + rozszerzenie widżetów, App Group), model = format kopii (7 kopii z `data/` wraca 1:1), magazyn w pliku, 5 kart (systemowe szkło iOS 26), Ćwiczenia (lista + szukanie), Profil: Zrób kopię / Przywróć, szkic Live Activity. Buduje się w symulatorze (iPhone 18 Pro).
@@ -47,8 +55,8 @@ _Ostatnia aktualizacja: 2026-12-23 00:30 (natywna: plan wyglądu prawie skończo
    3b. ✅ (2026-12-22) Przegląd ekranów, test klikany, strona 2.8.0.
    4. **Następne: instalacja natywnej na iPhonie Grega (kabel)** i test pasa, mikrofonu, wibracji, Zdrowia.
 - **Audyt natywnej** (7 agentów, pełna jakość) — pakiet 3.0 gotowy, można zaczynać; przed iPhonem; start na słowo Grega: [plan](docs/audit-plan.md).
-1. Greg: „Zrób kopię”, potem wgrać 3.0.0 (lista wyżej); ikony na ekranie nie usuwać (kasuje dane).
-2. Greg: test 3.0.0 na iPhonie (ostatnia kopia w `data/`: 2026-12-19).
+1. Greg: wgrać BUILD 22 (`gear.bin`, `app.css`, `app.js`, na końcu `sw.js`); ikony na ekranie nie usuwać (kasuje dane).
+2. Greg: test 3.0.0 na iPhonie (ostatnia kopia w `data/`: 2026-12-23).
 - Budowa: `xcodebuild -project native/Silka.xcodeproj -scheme Silka -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath <scratchpad>/silka-dd build`. Ekrany bez klikania (DEBUG): `-tab …`, `-route …`, `-sheet …`, `-per …` (`UI/Desk.swift` → `DebugRoute`). Dane symulatora przywrócone.
 
 ## Czeka / poza kolejką

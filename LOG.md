@@ -1,6 +1,37 @@
 # Dziennik: Siłka (dawniej GREG Gym)
 _Najnowsze na górze. Format: `## RRRR-MM-DD — temat sesji` + 2–5 linii: co zrobiliśmy, co dalej._
 
+## 2026-12-23 — progi odznaczeń
+Szacunek czasu, potem obniżone progi (strona i kopia natywna), BUILD 23. Sprawdzona tylko składnia. Dalej: Greg wgrywa na GitHub.
+Później tego dnia: Greg cofnął zmiany w ćwiczeniach; zostały tylko treningi i objętość, BUILD 24.
+
+## 2026-12-23 (6) — natywna: wiarygodniejsza tkanka tłuszczowa
+- Greg: „żeby był pomiar wiarygodniejszy”, „robimy tak, żeby było najlepiej”. Zakres z wielu ważeń po śnie + wzór z talii + opcjonalne DXA (szczegóły w MEMORY). Opór przeniesiony z listy wagi do osobnego dziennika, żeby zwykłe ważenie wieczorem ani kopia ze strony go nie kasowały.
+- Poprawione w trakcie: po DXA wiersze „Z wagi” i „Z talii” pokazywały liczby sprzed kalibracji. Dane symulatora przywrócone.
+- Dalej: próba z prawdziwą wagą na iPhonie.
+
+## 2026-12-23 (5) — natywna: pomiar z wagi Xiaomi przez Bluetooth
+- Nowe `Core/BodyScale.swift`, wiersz stanu w oknie „Waga ciała”, włącznik w Ustawieniach; opis zgody na Bluetooth obejmuje wagę. Test w symulatorze: ważenie → okno → zapis (78,0 kg, opór 523 Ω), to samo ważenie nie wyskakuje drugi raz; dane symulatora przywrócone.
+- Dalej: próba z prawdziwą wagą przy instalacji na iPhonie kablem.
+
+## 2026-12-23 (4) — BUILD 22: obrazy sprzętu w jednym pliku
+- Greg: „Nie udało się sprawdzić wersji” → GitHub 429 (za dużo zapytań). 91 obrazów spakowane w `gear.bin` (`tools/pack_gear.py`), aktualizacja pobiera 19 plików zamiast 109; przy limicie apka pisze „Strona chwilowo zajęta”.
+- Dalej: Greg wgrywa 4 pliki, odczekuje i sprawdza wersję.
+
+## 2026-12-23 (3) — strona: cały sprzęt w jakości 3D (BUILD 21)
+- Hantle, kettle, pas, gumy, szafa i miniatury z modeli natywnej; stare rysunki usunięte. Kołek szafy wychodzi, przejeżdża i wchodzi, potem unoszą się sztabki; pas się buja.
+- Poprawione po drodze: łańcuch zasłaniał liczby (strona i natywna), szafa przesunięta w prawo, brak sąsiednich sztabek przy dalekim skoku, okno hantli nie mieściło się na ekranie.
+- Dalej: Greg wgrywa i ogląda na iPhonie.
+
+## 2026-12-23 (2) — strona: gryf z talerzami w jakości 3D (BUILD 20)
+- Greg: „dlaczego sprzęt jest dalej starej jakości” → przyczyna: na stronie były rysunki, 3D tylko w natywnej. Teraz strona składa gryf z obrazów modeli 3D (talerz wjeżdża po tulei, dobija, gryf się ugina, cienie, kadr dojeżdża).
+- Przy okazji w natywnej: pręt, kołnierz i nakładki zacisku miały ściany „na lewą stronę” (widać było wnętrze) — odwrócone.
+- Dalej: Greg ocenia; potem hantel, kettla, pas, guma, szafa.
+
+## 2026-12-23 — strona: animacja startu pod nowe logo (BUILD 19)
+- Greg wgrał 3.0.0 BUILD 18, działa. Uwaga: animacja logo nie pasuje do nowego znaku. Przyczyna: na stronie została stara (rysowany pierścień), a obrót o jeden uchwyt z ankiety 2026-12-22 był tylko w natywnej.
+- Teraz strona = natywna: cały talerz od razu, obrót 120° w 0,4 s, zniknięcie 0,16 s, bez napisu „Siłka”. Rdzeń natywnej odświeżony. Nowa kopia danych w `data/` (2026-12-23). Dalej: Greg wgrywa 4 pliki.
+
 ## 2026-12-23 — natywna: wejście w trening, drabinka pisma, ciężar talerza, kamera
 - Zrobione 5 pozycji planu wyglądu (lista w `docs/native-visual-plan.md`). Kod: `Step` w `Theme.swift`, `Arrive` w `ActiveWorkoutView`, `flex`/`hit`/`kick` w `Gear3D`, `leave` w `BodyStage`, `ZoomSource` na sylwetce w `BodyScreen`, `hold` w `Haptics`.
 - Znalezione przy teście i naprawione: po ostatniej serii scena była pusta 4–8 s przy zmianie gryf → szafa (dwie sceny 3D naraz) → stara znika przed nową, 3/3 próby od razu. Nierozwiązane: okno sprzętu w trakcie treningu puste ok. 5 s w symulatorze (próba kolejkowania scen nie pomogła, cofnięta).
