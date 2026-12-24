@@ -3,7 +3,7 @@
 'use strict';
 
 const VERSION = '3.0.0';
-const BUILD = 25; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const BUILD = 28; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -1173,7 +1173,13 @@ function rowDelete(ds) {
     });
   } else if (kind === 'food') dropAt(S.food, S.food.findIndex((x) => x.d === ds.d), 'Usunięto jedzenie', () => healthSkip('food', ds.d));
   else if (kind === 'bw') dropAt(S.body, S.body.findIndex((x) => x.d === ds.d), 'Usunięto pomiar', () => healthSkip('body', ds.d));
-  else if (kind === 'meas') dropAt(S.meas, S.meas.findIndex((x) => x.d === ds.d), 'Usunięto pomiary');
+  else if (kind === 'meas' && ds.k) { // jedna partia z tego dnia; reszta pomiarów zostaje
+    const i = S.meas.findIndex((x) => x.d === ds.d), x = S.meas[i];
+    if (!x || x[ds.k] == null) return;
+    const v = x[ds.k], last = !Object.keys(x).some((f) => f !== 'd' && f !== ds.k && x[f] != null);
+    if (last) S.meas.splice(i, 1); else delete x[ds.k];
+    removed('Usunięto pomiar', () => { const y = S.meas.find((z) => z.d === ds.d); if (y) y[ds.k] = v; else { S.meas.push({ d: ds.d, [ds.k]: v }); S.meas.sort((a, b) => a.d.localeCompare(b.d)); } });
+  } else if (kind === 'meas') dropAt(S.meas, S.meas.findIndex((x) => x.d === ds.d), 'Usunięto pomiary');
   else if (kind === 'goal') {
     const id = ds.id, l = S.goals[id], k = l ? l.findIndex((y) => y.i === ds.gid) : -1;
     if (k < 0) return;
@@ -2141,7 +2147,7 @@ const VIEWS = {
       b += `<div class="card">${chart(arr.map((x) => ({ t: dayT(x.d), v: x.v })), 'cm', 'Najwięcej', false, null, { neutral: true })}</div>`;
       b += `<div class="section-h">Historia</div><div class="list">${arr.slice().reverse().map((x, i, a) => {
         const p = a[i + 1], df = p ? x.v - p.v : 0;
-        return swRow('meas', `data-d="${x.d}"`, `<button class="list-row" data-a="measMenu" data-d="${x.d}"><div class="grow">${esc(DF.dayY.format(dayT(x.d)))}</div>${p && Math.abs(df) >= 0.05 ? `<div class="muted small">${df > 0 ? '+' : '−'}${fmt(Math.abs(df), 1)}</div>` : ''}<div class="v">${fmt(x.v, 1)} cm</div></button>`);
+        return swRow('meas', `data-d="${x.d}" data-k="${key}"`, `<button class="list-row" data-a="measMenu" data-d="${x.d}"><div class="grow">${esc(DF.dayY.format(dayT(x.d)))}</div>${p && Math.abs(df) >= 0.05 ? `<div class="muted small">${df > 0 ? '+' : '−'}${fmt(Math.abs(df), 1)}</div>` : ''}<div class="v">${fmt(x.v, 1)} cm</div></button>`);
       }).join('')}</div>`;
     }
     b += '<button class="btn btn-tinted" data-a="addMeas">＋ Dodaj pomiary</button>';
@@ -2529,7 +2535,7 @@ function itemCard(w, it, i, mode = 'active') {
     ${goal || restBtn || warm ? `<div class="ex-meta">${goal}${restBtn}${warm}</div>` : ''}
     ${setup}${hints}
     ${it.note != null ? `<input class="ex-note" data-f="inote" data-i="${i}" value="${esc(it.note)}" aria-label="Notatka do ćwiczenia" placeholder="Notatka" autocomplete="off">` : ''}
-    <div class="sets${run ? ' run' : ''}${rir ? ' rir' : ''}"><div class="srow head"><span>Seria</span><span>Poprzednio</span><span>${T.cols[0]}</span><span>${T.cols[1]}</span>${rir ? '<span>RIR</span>' : ''}<span>✓</span></div>${rows}</div>
+    <div class="sets${run ? ' run' : ''}${rir ? ' rir' : ''}"><div class="srow head"><span>Seria</span><span>Poprzednio</span><span>${stackSign(it.exId) < 0 ? '−kg' : T.cols[0]}</span><span>${T.cols[1]}</span>${rir ? '<span>RIR</span>' : ''}<span>✓</span></div>${rows}</div>
     <button class="add-set" data-a="addSet" data-i="${i}">＋ Dodaj ${e.id === 'run-intervals' ? 'odcinek' : 'serię'}</button>
   </section>`;
 }
@@ -2735,6 +2741,8 @@ function hrBeat(hr, icOnly) {
 }
 function setInert(on) { for (const id of ['nav', 'main', 'tabbar', 'rest', 'minibar']) { const e = document.getElementById(id); if (e) e.inert = on; } }
 // v2.0: pytanie w stylu aplikacji (menu akcji) zamiast systemowego okienka z adresem strony
+/// Pytanie mówi, który trening zniknie (na liście łatwo trafić w sąsiedni).
+function askDelW(id, run) { const w = S.workouts.find((x) => x.id === id); ask((w ? `Usunąć trening z ${scDate(w.start)}? ` : '') + 'Tego nie można cofnąć', 'Usuń trening', run); }
 function ask(title, label, run, destructive = true, hap = false) { menuAt = null; actionSheet(title, [{ label, destructive, run, hap }]); }
 
 // ---------- v2.0: ruch ----------
@@ -3012,7 +3020,7 @@ function swEatClick() {
 function swDelete(sw) {
   const ds = { ...sw.dataset }, row = sw.lastElementChild;
   // Zapisany trening to historia — pytamy, zamiast kasować samym ruchem palca.
-  if (ds.sw === 'wk') { swClose(sw); ask('Tego nie można cofnąć', 'Usuń trening', () => { S.workouts = S.workouts.filter((w) => w.id !== ds.id); recomputeAllPRs(); save(); render(); toast('Usunięto trening'); }); return; }
+  if (ds.sw === 'wk') { swClose(sw); askDelW(ds.id, () => { S.workouts = S.workouts.filter((w) => w.id !== ds.id); recomputeAllPRs(); save(); render(); toast('Usunięto trening'); }); return; }
   const done = () => (ds.sw ? rowDelete(ds) : delSet(+ds.i, +ds.j));
   if (swOpenEl === sw) swOpenEl = null;
   if (reduceMotion()) { done(); return; }
@@ -4398,7 +4406,10 @@ const ACTIONS = {
     const w = curW(), it = w.items[+d.i], s = it.sets[+d.j], type = itemType(it);
     if (!s.done) {
       fillSet(s, prevMatch(prevSets(it.exId, w), it.sets, +d.j) || (+d.j > 0 ? it.sets[+d.j - 1] : null), type);
-      if (!setValid(s, type)) { toast('Wpisz wynik serii'); return; }
+      if (!setValid(s, type)) { // klawiatura zostaje i przechodzi do pola, którego brakuje
+        const f = [...document.querySelectorAll(`.srow input.sin[data-i="${d.i}"][data-j="${d.j}"]`)].find((x) => !x.value && x.dataset.f !== 'rir' && !(type !== 'wr' && x.dataset.f === 'w'));
+        toast('Wpisz wynik serii'); if (f) f.focus(); return;
+      }
     }
     // 2.4.0: klawiatura otwarta → chowam ją i puszczam animację chwilę później, inaczej ginie pod zjeżdżającą klawiaturą
     const field = document.activeElement, typing = !!(field && field.matches && field.matches('input.sin, input.set-note, textarea'));
@@ -4427,7 +4438,7 @@ const ACTIONS = {
     }
     // Timer przerwy tylko w trwającym treningu; w superserii dopiero po ostatnim ćwiczeniu.
     const nx = w.items[+d.i + 1];
-    if (s.done && w === S.active && cur().view !== 'edit' && !(it.sup && nx && nx.sup === it.sup)) { startRest(it, s); if (S.active.rest) S.active.rest.k = d.i + ':' + d.j; save(); }
+    if (s.done && w === S.active && cur().view !== 'edit' && !(it.sup && nx && nx.sup === it.sup && nx.sets.some((x) => !x.done))) { startRest(it, s); if (S.active.rest) S.active.rest.k = d.i + ':' + d.j; save(); }
     if (s.done && row) nextInView(row, wait + 240);
   },
   addSet(d) {
@@ -4554,7 +4565,7 @@ const ACTIONS = {
     back(); toast('Zapisano zmiany');
   },
   delW(d) {
-    ask('Tego nie można cofnąć', 'Usuń trening', () => ACTIONS.delWGo(d));
+    askDelW(d.id, () => ACTIONS.delWGo(d));
   },
   delWGo(d) {
     S.workouts = S.workouts.filter((w) => w.id !== d.id);
@@ -5537,6 +5548,7 @@ document.addEventListener('input', (ev) => {
   else s[f] = num(el.value);
   if (f === 'w' && s.w > dbCap(it.exId)) { s.w = DB_MAX; el.value = String(DB_MAX); toast(`Hantle do ${DB_MAX} kg`); }
   if (f === 'r' && s.r != null) s.r = Math.round(s.r);
+  if (f === 'w' && s.w > 0 && stackSign(it.exId) < 0) s.w = -s.w; // asysta: klawiatura nie ma minusa
   persist();
   const type = itemType(it), row = el.closest('.srow');
   if (row) markPRs(w, it.exId, type, cur().view !== 'edit');

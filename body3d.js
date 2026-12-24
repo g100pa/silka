@@ -54,15 +54,18 @@ vec3 srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.
 `;
   const SVS = HEAD + MESH + `uniform mat4 uLight; void main() { vec4 q = uLight * vec4(pos(), 1.0); gl_Position = vec4(q.xy, q.z * 2.0 - 1.0, 1.0); }`;
   const SFS = HEAD + `void main() {}`;
-  const VS = HEAD + MESH + `uniform mat4 uMVP; uniform vec4 uCol[${NG}]; uniform float uSel;
-out vec3 vP; out vec3 vN; out float vAO; out vec4 vC; out float vS;
+  const VS = HEAD + MESH + `layout(location=3) in float aD; uniform mat4 uMVP; uniform vec4 uCol[${NG}]; uniform float uSel;
+out vec3 vP; out vec3 vN; out float vAO; out vec4 vC; out float vS; out float vD;
 void main() {
-  vP = pos(); vN = nor(); vAO = aG.y / 255.0; float e = aG.z / 255.0; int k = int(aG.x + 0.5);
-  vC = uCol[k] * vec4(1.0, 1.0, 1.0, e); vS = (k > 0 && k < 16 && abs(aG.x - uSel) < 0.5) ? e : 0.0;
+  vP = pos(); vN = nor(); vD = aD; vAO = aG.y / 255.0; float e = aG.z / 255.0; int k = int(aG.x + 0.5);
+  // dwie świecące partie: na granicy po połowie, w środku tylko własny kolor; obok szarej kolor gaśnie na granicy (kolor już pomnożony przez krycie)
+  vec4 A = uCol[k], B = uCol[int(aG.w + 0.5)]; float both = min(A.a, B.a) / max(max(A.a, B.a), 0.001);
+  vC = vec4(A.rgb * A.a, A.a) * mix(e, 0.5 + 0.5 * e, both) + vec4(B.rgb * B.a, B.a) * (0.5 - 0.5 * e) * both;
+  vS = (k > 0 && k < 16 && abs(aG.x - uSel) < 0.5) ? e : 0.0;
   gl_Position = uMVP * vec4(vP, 1.0);
 }`;
-  const FS = HEAD + LIGHT + `in vec3 vP; in vec3 vN; in float vAO; in vec4 vC; in float vS; out vec4 o;
-uniform float uSelA, uRefl;
+  const FS = HEAD + LIGHT + `in vec3 vP; in vec3 vN; in float vAO; in vec4 vC; in float vS; in float vD; out vec4 o;
+uniform float uSelA, uRefl, uFade;
 vec3 spec(vec3 n, vec3 v, vec3 l, float r, vec3 f0) { // połysk satynowego metalu (GGX)
   vec3 h = normalize(v + l); float nl = clamp(dot(n, l), 0.0, 1.0), nv = max(dot(n, v), 0.05), nh = clamp(dot(n, h), 0.0, 1.0), vh = clamp(dot(v, h), 0.0, 1.0), a = r * r, a2 = a * a;
   float d = nh * nh * (a2 - 1.0) + 1.0, k = (r + 1.0) * (r + 1.0) / 8.0;
@@ -76,7 +79,7 @@ void main() {
   if (dot(nv, V) < 0.0) nv = normalize(nv - 2.0 * dot(nv, V) * V);
   float NV = clamp(dot(nv, V), 0.0, 1.0), ao = vAO, sd = shade(vP + n * 3.0, 0.0015);
   vec3 kv = normalize((uView * vec4(uKey, 0.0)).xyz);
-  vec3 base = mix(vec3(0.088, 0.092, 0.101), vC.rgb, vC.a);
+  vec3 base = vec3(0.088, 0.092, 0.101) * (1.0 - vC.a) + vC.rgb * (1.0 - uFade * (1.0 - smoothstep(0.0, 0.8, vD))); // ku krawędzi partii ten sam kolor, tylko ciemniejszy
   float sel = vS * uSelA; base = mix(base, vec3(0.19, 0.33, 0.02), sel * 0.94);
   float cav = mix(ao, ao * ao, 0.6), kd = clamp((dot(nv, kv) + 0.10) / 1.10, 0.0, 1.0) * mix(0.10, 1.0, sd);
   vec3 fillD = normalize(vec3(0.92, 0.10, 0.38)), topD = normalize(vec3(0.0, 0.95, 0.30));
@@ -213,7 +216,7 @@ void main() {
       gl = canvas.getContext('webgl2', opt);
       if (!gl || typeof DecompressionStream === 'undefined') return false;
       const SH = ['uView', 'uLight', 'uKey', 'uSh'];
-      prog = program(VS, FS, ['uMVP', 'uLo', 'uSc', 'uCol', 'uSel', 'uSelA', 'uRefl', ...SH], U);
+      prog = program(VS, FS, ['uMVP', 'uLo', 'uSc', 'uCol', 'uSel', 'uSelA', 'uRefl', 'uFade', ...SH], U);
       pprog = program(PVS, PFS, ['uMVP', 'uLo', 'uSc'], PU);
       tprog = program(TVS, TFS, ['uMVP', 'uProg', 'uC', ...SH], TU);
       gprog = program(GVS, GFS, ['uMVP', ...SH], GU);
@@ -259,20 +262,63 @@ void main() {
     for (let c = 0; c < 3; c++) col(G, 4, c, 8);
     const n = nT * 3; let top = 0;
     for (let i = 0; i < n; i++) { const d = B[off + i] | B[off + n + i] << 8 | B[off + 2 * n + i] << 16; I[i] = d ? top - d : top++; }
-    return { nT, P, G, N, I, lo, sc, tapes: buildTapes(P, lo, sc) };
+    // Sąsiad po drugiej stronie granicy (G[3]): siatka jest cięta wzdłuż linii, więc leżą na niej pary wierzchołków w tym samym
+    // miejscu; od nich numer rozchodzi się warstwami po pasie przy granicy. Bez tego między dwiema świecącymi partiami zostaje szara nitka.
+    const known = new Uint8Array(nV), pair = new Map();
+    for (let i = 0; i < nV; i++) {
+      G[i * 4 + 3] = G[i * 4]; if (G[i * 4 + 2]) continue;
+      const key = (P[i * 4] * 65536 + P[i * 4 + 1]) * 65536 + P[i * 4 + 2], j = pair.get(key);
+      if (j === undefined) pair.set(key, i);
+      else if (G[j * 4] !== G[i * 4]) { G[i * 4 + 3] = G[j * 4]; known[i] = 1; if (!known[j]) { G[j * 4 + 3] = G[i * 4]; known[j] = 1; } }
+    }
+    let band = [];
+    for (let t = 0; t < n; t += 3) if (G[I[t] * 4 + 2] < 255 || G[I[t + 1] * 4 + 2] < 255 || G[I[t + 2] * 4 + 2] < 255) band.push(t);
+    for (let more = true; more;) {
+      more = false; const layer = [];
+      band = band.filter((t) => {
+        const k = known[I[t]] ? I[t] : known[I[t + 1]] ? I[t + 1] : known[I[t + 2]] ? I[t + 2] : -1; if (k < 0) return true;
+        for (let c = 0; c < 3; c++) { const i = I[t + c]; if (!known[i]) layer.push(i, G[k * 4 + 3]); }
+        return false;
+      });
+      for (let q = 0; q < layer.length; q += 2) if (!known[layer[q]]) { G[layer[q] * 4 + 3] = layer[q + 1]; known[layer[q]] = 1; more = true; }
+    }
+    // Droga po krawędziach siatki od granicy partii w głąb mięśnia (0 na linii, 255 od 40 mm), na koniec lekko wygładzona: od niej
+    // kolor ciemnieje ku krawędziom. Ta sama metoda co w GSiłce (BodyMesh.findDepth); pasma bez zmian są pomijane, żeby było szybko.
+    const far = 40 / sc, d = new Float32Array(nV), len = new Float32Array(n);
+    for (let i = 0; i < nV; i++) d[i] = G[i * 4 + 2] ? far : 0;
+    const gap = (a, b) => { const x = P[a * 4] - P[b * 4], y = P[a * 4 + 1] - P[b * 4 + 1], z = P[a * 4 + 2] - P[b * 4 + 2]; return Math.sqrt(x * x + y * y + z * z); };
+    for (let t = 0; t < n; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; len[t] = gap(a, b); len[t + 1] = gap(b, c); len[t + 2] = gap(c, a); }
+    for (let turn = 0, more = true; more && turn < 40; turn++) {
+      more = false;
+      for (let s = 0; s < n; s += 3) {
+        const t = turn % 2 ? n - 3 - s : s, a = I[t], b = I[t + 1], c = I[t + 2], da = d[a], db = d[b], dc = d[c];
+        if (da >= far && db >= far && dc >= far) continue;
+        const x = Math.min(da, db + len[t], dc + len[t + 2]), y = Math.min(db, x + len[t], dc + len[t + 1]), z = Math.min(dc, y + len[t + 1], x + len[t + 2]);
+        if (x < da - 0.01 / sc || y < db - 0.01 / sc || z < dc - 0.01 / sc) { d[a] = x; d[b] = y; d[c] = z; more = true; }
+      }
+    }
+    const sum = new Float32Array(nV), cnt = new Float32Array(nV);
+    for (let q = 0; q < 6; q++) {
+      sum.set(d); cnt.fill(1);
+      for (let t = 0; t < n; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; sum[a] += d[b] + d[c]; sum[b] += d[a] + d[c]; sum[c] += d[a] + d[b]; cnt[a] += 2; cnt[b] += 2; cnt[c] += 2; }
+      for (let i = 0; i < nV; i++) if (G[i * 4 + 2]) d[i] = sum[i] / cnt[i];
+    }
+    const D = new Uint8Array(nV);
+    for (let i = 0; i < nV; i++) D[i] = Math.min(255, d[i] / far * 255);
+    return { nT, P, G, N, I, D, lo, sc, tapes: buildTapes(P, lo, sc) };
   }
   function upload(m) {
     const buf = (data, target = gl.ARRAY_BUFFER) => { gl.bindBuffer(target, gl.createBuffer()); gl.bufferData(target, data, gl.STATIC_DRAW); };
     const at = (l, size, type, norm, stride, o = 0) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, type, norm, stride, o); };
     m.vao = gl.createVertexArray(); gl.bindVertexArray(m.vao);
-    buf(m.P); at(0, 3, gl.UNSIGNED_SHORT, false, 8); buf(m.N); at(1, 2, gl.SHORT, true, 4); buf(m.G); at(2, 4, gl.UNSIGNED_BYTE, false, 4);
+    buf(m.P); at(0, 3, gl.UNSIGNED_SHORT, false, 8); buf(m.N); at(1, 2, gl.SHORT, true, 4); buf(m.G); at(2, 4, gl.UNSIGNED_BYTE, false, 4); buf(m.D); at(3, 1, gl.UNSIGNED_BYTE, true, 1);
     buf(m.I, gl.ELEMENT_ARRAY_BUFFER);
     m.tvao = gl.createVertexArray(); gl.bindVertexArray(m.tvao);
     buf(m.tapes.data); at(0, 4, gl.FLOAT, false, 32); at(1, 4, gl.FLOAT, false, 32, 16);
     gl.bindVertexArray(null);
     m.z = Array.from({ length: NG }, () => [Infinity, -Infinity]); // wysokość partii — do kadru w still()
     for (let i = 0; i < m.G.length; i += 4) { const q = m.z[Math.min(NG - 1, m.G[i])], z = m.lo[2] + m.P[i + 2] * m.sc; if (z < q[0]) q[0] = z; if (z > q[1]) q[1] = z; }
-    m.tapes.data = m.P = m.N = m.G = m.I = null; // dane siedzą już w karcie graficznej
+    m.tapes.data = m.P = m.N = m.G = m.D = m.I = null; // dane siedzą już w karcie graficznej
   }
   // 2.7.0 (6e, szybszy start): model liczy osobny wątek z tym samym kodem parse/buildTapes (ok. 0,2 s na Macu, więcej
   // na iPhonie) — ekran i animacje nie przycinają. Bez wątku (albo przy jego błędzie): liczenie tutaj, po klatce.
@@ -282,7 +328,7 @@ void main() {
       let w = null, url = '';
       try {
         const src = `'use strict';const TAPES=${JSON.stringify(TAPES)};${buildTapes};${parse};` +
-          'onmessage=(e)=>{try{const m=parse(e.data);postMessage(m,[m.P.buffer,m.G.buffer,m.N.buffer,m.I.buffer,m.tapes.data.buffer]);}' +
+          'onmessage=(e)=>{try{const m=parse(e.data);postMessage(m,[m.P.buffer,m.G.buffer,m.N.buffer,m.D.buffer,m.I.buffer,m.tapes.data.buffer]);}' +
           'catch(x){postMessage({err:String(x&&x.message||x)});}};';
         url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
         w = new Worker(url);
@@ -363,6 +409,7 @@ void main() {
     // odbicie → podłoga → ciało
     gl.useProgram(prog); lit(U, m); gl.uniform3fv(U.uLo, model.lo); gl.uniform1f(U.uSc, model.sc); gl.uniform4fv(U.uCol, cols);
     gl.uniform1f(U.uSel, sel); gl.uniform1f(U.uSelA, sel > 0 ? pulse : 0);
+    gl.uniform1f(U.uFade, 0.22 + 0.38 * (0.5 + 0.5 * Math.cos(yaw))); // przód 0,6, tył 0,22 (Greg: na plecach mocniejszy robił smugi)
     gl.uniformMatrix4fv(U.uMVP, false, mul(m.mvp, FLIP)); gl.uniform1f(U.uRefl, 1); tris();
     gl.useProgram(gprog); lit(GU, m); gl.depthMask(false); gl.bindVertexArray(gvao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true);
     gl.useProgram(prog); gl.uniformMatrix4fv(U.uMVP, false, m.mvp); gl.uniform1f(U.uRefl, 0); gl.bindVertexArray(model.vao); tris();
