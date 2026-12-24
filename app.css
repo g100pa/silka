@@ -1,6 +1,6 @@
 /* Siłka (dawniej GREG Gym) — wygląd według Apple HIG (ściąga: _system/design-hig.md). Zawsze ciemny motyw — wybór Grega.
    v2.0: znak pierścienia (limonka → zieleń), zaokrąglone cyfry, ruch wg zasad Emila Kowalskiego (skille D-022).
-   Znacznik wgrania: 3.0.0-25 (sprawdza go sw.js). */
+   Znacznik wgrania: 3.0.0-31 (sprawdza go sw.js). */
 :root {
   color-scheme: dark;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
@@ -1301,6 +1301,11 @@ body.has-mini .toast { bottom: calc(var(--tb-b) + var(--tb-h) + 72px); }
 .msp-ov { flex-direction: column; gap: 44px; } .msp-ov.on { background: rgba(0, 0, 0, .86); }
 .msp { width: auto; padding: 0 24px; background: none; box-shadow: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; } .msp-badge { width: 220px; height: 220px; margin-bottom: 24px; }
 .msp-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; padding: 0 16px; } .msp-row button { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 44px; font-size: 13px; }
+/* BUILD 29: widełki rang pod talerzem z gabloty; pełna czerń, żeby strona nie prześwitywała spod listy */
+.msp-ov.view.on { background: #000; }
+.msp-rs { width: 264px; margin: 28px auto 0; font-size: 15px; color: var(--label-2); } .msp-rs div { display: flex; align-items: center; gap: 12px; height: 42px; } .msp-rs span:not(.medal) { flex: 1; text-align: left; } .msp-rs b { font-weight: 500; }
+.msp-rs p { margin: 10px 0 0; font-size: 13px; }
+.msp-rs .now { color: var(--label); } .msp-rs .now span, .msp-rs .now b { font-weight: 600; } .msp-rs .off .medal { opacity: .3; }
 .sum-h { display: flex; align-items: flex-start; gap: 12px; margin: 6px 4px 16px; } .sum-h h2 { font-size: 24px; line-height: 1.15; font-stretch: 112%; } .sum-h p { margin-top: 4px; font-size: 15px; }
 .sum-sh { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--fill); display: grid; place-items: center; } .sum-sh svg { width: 22px; height: 22px; fill: none; stroke: var(--label); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .sum .section-h { margin: 16px 12px 8px; } .sum-pr .t .ic { color: #FFC94A; } .sp-i { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; font-size: 15px; color: var(--label-2); } .sp-i span:first-child { flex: 1; } .sp-i b { color: var(--label); font-size: 17px; font-weight: 600; }

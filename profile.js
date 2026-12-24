@@ -1,6 +1,6 @@
 // Siłka 2.7.0 — Profil jako statystyki (wybór Grega 2026-12-19, makieta „do budowy”, wersja 2 „Karty”):
 // okres (Tydzień / Miesiąc / Rok / Wszystko) + lata przyciskami, kamienie milowe do przesuwania, karty statystyk
-// Znacznik wgrania: 3.0.0-25 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-31 (sprawdza go sw.js).
 // z porównaniem do poprzedniego okresu, rok w kratkach, ciekawostki i porównanie lat. Ustawienia pod zębatką.
 'use strict';
 
@@ -105,10 +105,13 @@ function miniArea(vals, col, cum = false) {
 }
 
 // ---------- Kamienie milowe (3.0.0: trzy grupy, jeden wygląd) ----------
-// Siła: stopnie = silniejszy niż tyle % debiutantów tej samej płci, wagi i wieku (strength.js) + podciągnięcia w serii.
+// Siła: stałe progi w kg (szac. 1RM), osobne dla kobiet, bez wagi ciała i wieku (Greg, 2026-12-24: mają być osiągalne, nie ze statystyk) + podciągnięcia w serii.
+// Porównanie z debiutantami zostaje tylko w karcie siły (strength.js).
 // Regularność: treningi, tygodnie z rzędu z celem. Objętość i dystans: tony, najdłuższy jeden bieg, kilometry łącznie. Liczone chronologicznie z całej historii,
-// wagą i wiekiem z dnia treningu — zdobyty kamień nie znika, gdy waga albo wiek się zmienią.
-const MS_STR = [5, 10, 25, 50, 75, 90, 95, 99];
+// więc zdobyty kamień nie znika.
+// [brąz, srebro, złoto, platyna, diament]; martwy ciąg = przysiad + 30 kg (kobiety + 20). Dobrane tak, żeby ten sam kolor był podobnie trudny w każdym boju.
+const MS_LIFT = { M: { sq: [80, 120, 150, 175, 200], bp: [60, 80, 100, 120, 140], dl: [110, 150, 180, 205, 230], pull: [5, 10, 15, 20, 25] },
+  F: { sq: [45, 65, 80, 95, 110], bp: [25, 35, 42.5, 52.5, 62.5], dl: [65, 85, 100, 115, 130], pull: [3, 5, 8, 10, 12] } };
 // Treningi i objętość: najwyższy stopień w ok. 8 lat przy 2 treningach w tygodniu (Greg, 2026-12-23).
 const MS_N = [1, 10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 800];
 const MS_T = [1, 5, 10, 25, 50, 100, 250, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000];
@@ -118,23 +121,23 @@ const MS_FOOD_MIN = 800; // kcal: mniej = dzień zapisany tylko w części, nie 
 const MS_KM = [10, 25, 50, 100, 250, 500, 1000, 2000];
 const MS_RIDE = [20, 40, 60, 100, 150, 200]; // rower: jedna jazda (3.0.0 BUILD 25, prośba Grega)
 const MS_RKM = [50, 100, 250, 500, 1000, 2500, 5000, 10000]; // rower łącznie
-const MS_PULL = [5, 10, 15, 20, 25, 30];
 const MS_WEEKS = [4, 8, 12, 26, 52, 104];
-// Rzadkość = materiał talerza (medal.js). Trzy boje: ilu debiutantów osiąga stopień (≥75% brąz, ≥25% srebro, 10% złoto, 5% platyna, 1% diament).
-// Reszta nie ma danych o innych, więc poziom wynika z trudności stopnia: [od którego srebro, złoto, platyna, diament].
+// Rzadkość = materiał talerza (medal.js). W Sile każdy stopień to osobna ranga, w reszcie: [od którego srebro, złoto, platyna, diament].
 const MS_TIER = ['Brąz', 'Srebro', 'Złoto', 'Platyna', 'Diament'];
-const MS_CUT = { str: [50, 90, 95, 99], pull: [10, 20, 25, 30], n: [100, 250, 500, 800], weeks: [12, 26, 52, 104], food: [90, 180, 365, 730], t: [100, 750, 2000, 4000], run: [10, 15, 21, 42], km: [100, 500, 1000, 2000], ride: [60, 100, 150, 200], rkm: [500, 2500, 5000, 10000] };
-const msTier = (k, x) => (MS_CUT[k] || MS_CUT.str).filter((c) => x >= c).length;
+const MS_CUT = { n: [100, 250, 500, 800], weeks: [12, 26, 52, 104], food: [90, 180, 365, 730], t: [100, 750, 2000, 4000], run: [10, 15, 21, 42], km: [100, 500, 1000, 2000], ride: [60, 100, 150, 200], rkm: [500, 2500, 5000, 10000] };
+const msCut = (k) => MS_CUT[k] || MS_LIFT[strSex()][k].slice(1);
+const msTier = (k, x) => msCut(k).filter((c) => x >= c).length;
 // Opisy rzeczowe, bez porównań do przedmiotów (Greg, 2026-12-20: „profesjonalnie, nie na śmieszno”).
 const kgT = (kg) => kg >= 1000 ? `${fmt(kg / 1000, 1)} t` : `${fmt(kg, 0)} kg`;
 const MS_DEF = [ // [klucz, grupa, nazwa, stopnie, napis stopnia, ikona]
-  ['sq', 'Siła', 'Przysiad', MS_STR, (x) => `${x}%`, 'str'], ['bp', 'Siła', 'Wyciskanie', MS_STR, (x) => `${x}%`, 'str'], ['dl', 'Siła', 'Martwy ciąg', MS_STR, (x) => `${x}%`, 'str'],
-  ['pull', 'Siła', 'Podciągnięcia', MS_PULL, (x) => String(x), 'str'],
+  ['sq', 'Siła', 'Przysiad', null, (x) => `${fmt(x, 1)} kg`, 'str'], ['bp', 'Siła', 'Wyciskanie', null, (x) => `${fmt(x, 1)} kg`, 'str'], ['dl', 'Siła', 'Martwy ciąg', null, (x) => `${fmt(x, 1)} kg`, 'str'],
+  ['pull', 'Siła', 'Podciągnięcia', null, (x) => String(x), 'str'],
   ['n', 'Regularność', 'Treningi', MS_N, (x) => fmt(x, 0), 'n'], ['weeks', 'Regularność', 'Tygodnie z rzędu', MS_WEEKS, (x) => `${x} tyg.`, 'weeks'], ['food', 'Regularność', 'Dieta', MS_FOOD, (x) => `${x} dni`, 'food'],
   ['t', 'Objętość i dystans', 'Objętość', MS_T, (x) => `${fmt(x, 0)} t`, 't'], ['run', 'Objętość i dystans', 'Najdłuższy bieg', MS_RUN, (x) => `${fmt(x, 1)} km`, 'km'],
   ['km', 'Objętość i dystans', 'Biegi łącznie', MS_KM, (x) => `${fmt(x, 0)} km`, 'km'],
   ['ride', 'Objętość i dystans', 'Najdłuższa jazda', MS_RIDE, (x) => `${fmt(x, 0)} km`, 'km'], ['rkm', 'Objętość i dystans', 'Rower łącznie', MS_RKM, (x) => `${fmt(x, 0)} km`, 'km'],
 ];
+const MS_DEFS = Object.fromEntries(['M', 'F'].map((s) => [s, MS_DEF.map((d) => d.map((v, i) => (i === 3 && !v ? MS_LIFT[s][d[0]] : v)))])), msDef = () => MS_DEFS[strSex()]; // stopnie Siły wg płci z Profilu
 // Wiarygodność (Greg, 2026-12-22: „żeby nie wystarczyło od tak wpisać wyniku”, ale kto zaczyna od 150 kg, ma dostać swoje):
 // 1. trening z niemożliwym wynikiem nie liczy się do osiągnięć (historia i rekordy bez zmian), dopóki się go nie poprawi;
 // 2. siła od srebra w górę: potrzebny drugi trening innego dnia z wynikiem ≥ 90% (MS_CONF).
@@ -158,11 +161,11 @@ const msLog = () => S.workouts.filter(msOk).sort((a, b) => a.start - b.start);
 /// Jedno przejście przez historię: stan każdej ścieżki i data każdego stopnia.
 function msScan() {
   const ws = msLog(), st = {}, seen = {}, perDay = new Map();
-  for (const d of MS_DEF) st[d[0]] = { cur: 0, got: [] };
-  const reach = (k, v, t) => { const s = st[k], L = MS_DEF.find((d) => d[0] === k)[3]; s.cur = Math.max(s.cur, v); while (s.got.length < L.length && v >= L[s.got.length] - 1e-9) s.got.push(t); };
-  // v = stopień (% albo powtórzenia), e = wynik do porównania; free = próg srebra, poniżej którego wystarczy raz
+  for (const d of msDef()) st[d[0]] = { cur: 0, got: [] };
+  const reach = (k, v, t) => { const s = st[k], L = msDef().find((d) => d[0] === k)[3]; s.cur = Math.max(s.cur, v); while (s.got.length < L.length && v >= L[s.got.length] - 1e-9) s.got.push(t); };
+  // v = wynik do stopnia (kg albo powtórzenia), e = wynik do porównania; free = próg srebra, poniżej którego wystarczy raz
   const proof = (k, v, e, iso, t) => {
-    const L = seen[k] || (seen[k] = []), free = MS_CUT[k === 'pull' ? 'pull' : 'str'][0], other = L.filter((q) => q.iso !== iso);
+    const L = seen[k] || (seen[k] = []), free = msCut(k)[0], other = L.filter((q) => q.iso !== iso);
     reach(k, other.some((q) => q.e >= e * MS_CONF - 1e-9) ? v : Math.min(v, free - 1), t);
     for (const q of other) if (e >= q.e * MS_CONF - 1e-9) reach(k, q.v, t); // dzisiejszy wynik potwierdza wcześniejszy, wyższy
     L.push({ iso, v, e });
@@ -172,7 +175,7 @@ function msScan() {
     const dk = isoOf(w.start), dn = (perDay.get(dk) || 0) + 1; perDay.set(dk, dn);
     if (dn <= 2) reach('n', ++n, w.start); // najwyżej 2 treningi dziennie
     reach('t', vol += wStats(w).vol / 1000, w.start); reach('km', km += wRun(w).m / 1000, w.start);
-    const iso = isoOf(w.start), bw = lastKg(iso);
+    const iso = isoOf(w.start);
     for (const it of w.items) {
       if (itemType(it) === 'run') for (const x of it.sets) if (x.d / 1000 > (st.run.top || 0)) { st.run.top = x.d / 1000; reach('run', st.run.top * 1.005, w.start); } // 0,5% zapasu na pomiar GPS
       if (itemType(it) === 'ride') for (const x of it.sets) if (x.d > 0) { // jedna jazda = jedna seria
@@ -183,9 +186,9 @@ function msScan() {
       if (L) {
         const s = st[L[0]]; s.kg = it.sets.reduce((a, x) => (working(x, 'wr') ? Math.max(a, e1rm(x.w, x.r) || 0) : a), s.kg || 0);
         const now = it.sets.reduce((a, x) => (working(x, 'wr') ? Math.max(a, e1rm(x.w, x.r) || 0) : a), 0);
-        if (bw && now > 0) proof(L[0], strPct(L[0], bw, now, iso), now, iso, w.start);
+        if (now > 0) proof(L[0], now, now, iso, w.start);
       }
-      if (it.exId === 'pull-up' || it.exId === 'chin-up') for (const x of it.sets) if (!x.warm && x.r > 0 && !(x.w > 0)) { st.pull.top = Math.max(st.pull.top || 0, x.r); proof('pull', x.r, x.r, iso, w.start); }
+      if (it.exId === 'pull-up' || it.exId === 'chin-up') for (const x of it.sets) /* z pasem tak, z asystą (minus) nie */ if (!x.warm && x.r > 0 && !(x.w < 0)) { st.pull.top = Math.max(st.pull.top || 0, x.r); proof('pull', x.r, x.r, iso, w.start); }
     }
   });
   // tydzień zaliczony = dni z treningiem ≥ cel z tamtego tygodnia (S.goalLog); tydzień zmiany celu liczy się po niższym
@@ -222,19 +225,25 @@ function msTimed(list) {
 }
 function milestones() { // zdobyte, najnowsze pierwsze
   const st = msScan(), out = [];
-  for (const [k, g, name, L, lab, ic] of MS_DEF) st[k].got.forEach((t, i) => { const pc = L === MS_STR, r = msTier(k, L[i]); out.push({ t, k: ic, id: `${k}|${L[i]}`, g, v: lab(L[i]), s: name, r, q: MS_TIER[r] + (L[i] === 21.0975 ? ' · półmaraton' : L[i] === 42.195 ? ' · maraton' : '') + (pc ? ` · osiąga ${100 - L[i]}% debiutantów` : '') }); });
+  for (const [k, g, name, L, lab, ic] of msDef()) st[k].got.forEach((t, i) => { const r = msTier(k, L[i]); out.push({ t, k: ic, id: `${k}|${L[i]}`, g, v: lab(L[i]), s: name, r, q: MS_TIER[r] + (L[i] === 21.0975 ? ' · półmaraton' : L[i] === 42.195 ? ' · maraton' : '') }); });
   out.push(...eggsGot());
   return msTimed(out).sort((a, b) => b.t - a.t);
 }
+/// Widełki rang jednej dziedziny (BUILD 29): od pierwszego stopnia rangi do progu następnej; r = najwyższa zdobyta. Ukryte nie mają rang.
+function msRanks(m) {
+  const D = m.r < 5 && msDef().find((d) => d[0] === m.id.split('|')[0]); if (!D) return [];
+  const [k, , , L, lab] = D, lo = MS_TIER.map((_, r) => L.find((x) => msTier(k, x) === r));
+  return MS_TIER.map((name, r) => ({ r, name, v: r === 4 ? `od ${lab(lo[r])}` : `${lab(lo[r]).match(/^\d[\d\s,]*/)[0].trim()}–${lab(Math.ceil(lo[r + 1]) - 1)}`, on: r <= m.r, now: r === m.r }));
+}
+const msRankNote = (m) => (m.r < 5 && MS_MAX[m.id.split('|')[0]] ? msNote() : '');
 /// Ścieżki do kart: ile stopni zdobytych, następny, postęp do niego i ile brakuje.
 function msTracks() {
-  const st = msScan(), iso = todayISO(), bw = lastKg(iso), out = [];
-  for (const [k, g, name, L, lab, ic] of MS_DEF) {
+  const st = msScan(), out = [];
+  for (const [k, g, name, L, lab, ic] of msDef()) {
     const s = st[k], have = s.got.length, nx = L[have], x = { k, g, name, ic, have, total: L.length, last: have ? lab(L[have - 1]) : '', lastT: have ? s.got[have - 1] : 0, next: nx == null ? '' : lab(nx), r: msTier(k, nx == null ? L[L.length - 1] : nx), p: 1, miss: '' };
-    if (L === MS_STR) {
+    if (MS_MAX[k]) { // trzy boje
       if (!(s.kg > 0)) continue;
-      if (!bw) { x.ask = true; x.p = 0; x.miss = ''; out.push(x); continue; }
-      if (nx != null) { const to = strAt(k, bw, nx), from = have ? strAt(k, bw, L[have - 1]) : 0, left = to - s.kg; x.p = left > 0 ? (s.kg - from) / (to - from) : 1; x.miss = left > 0 ? `brakuje ${strUp(left)} kg` : 'potwierdź w kolejnym treningu'; }
+      if (nx != null) { const from = have ? L[have - 1] : 0, left = nx - s.kg; x.p = left > 1e-9 ? (s.kg - from) / (nx - from) : 1; x.miss = left > 1e-9 ? `brakuje ${strUp(left)} kg` : 'potwierdź w kolejnym treningu'; }
     } else {
       const c = k === 'weeks' ? s.run : s.cur;
       if (!(s.cur > 0) && k !== 'n' && k !== 'weeks') continue;
@@ -247,8 +256,8 @@ function msTracks() {
   return out;
 }
 const MS_G = ['Siła', 'Regularność', 'Objętość i dystans'];
-const msNear = (tr) => MS_G.map((g) => tr.filter((x) => x.g === g && x.next && !x.ask).sort((a, b) => b.p - a.p)[0]).filter(Boolean); // z każdej grupy ten, do którego najbliżej
-const msNote = () => 'Na tle debiutantów w trójboju';
+const msNear = (tr) => MS_G.map((g) => tr.filter((x) => x.g === g && x.next).sort((a, b) => b.p - a.p)[0]).filter(Boolean); // z każdej grupy ten, do którego najbliżej
+const msNote = () => 'Szacowany 1RM';
 function msRow(x, all) {
   const seg = all ? `<div class="msr-seg" aria-hidden="true">${Array.from({ length: x.total }, (_, i) => `<i style="--p:${i < x.have ? 1 : i === x.have ? x.p.toFixed(3) : 0}"></i>`).join('')}</div>` : `<div class="msr-seg" aria-hidden="true"><i style="--p:${x.p.toFixed(3)}"></i></div>`;
   return `<div class="msr"><div class="msr-t">${medalHTML(x.r, 30)}<span class="msr-n">${esc(x.name)}</span><b class="num">${esc(x.next || x.last)}</b></div>${seg}<div class="msr-s">${esc(x.next ? x.miss : 'wszystkie zdobyte')}</div></div>`;
@@ -264,10 +273,9 @@ const msCell = (m, size) => `${m.r === 6 ? eggHTML(m.v, size) : medalHTML(m.r, s
 VIEWS.ms = () => {
   const tr = msTracks(), all = msBest(milestones()); let b = '';
   for (const g of MS_G) {
-    const L = tr.filter((x) => x.g === g && !x.ask);
+    const L = tr.filter((x) => x.g === g);
     if (L.length) b += `<div class="section-h">${g}</div><div class="card ms-box">${L.map((x) => msRow(x, true)).join('')}</div>`;
     if (g === 'Siła' && L.some((x) => x.ic === 'str' && x.k !== 'pull')) b += `<p class="section-f">${esc(msNote())}</p>`;
-    if (g === 'Siła' && tr.some((x) => x.ask)) b += `<div class="list"><button class="list-row" data-a="addBody"><div class="grow">Dodaj wagę ciała, żeby liczyć siłę</div>${CHEV}</button></div>`;
   }
   const btn = (m) => `<button data-a="msShow" data-id="${esc(m.id)}" aria-label="${esc(`${m.s}, ${m.r === 6 ? '' : m.v + ', '}${m.q}, ${m.took}`)}">${msCell(m, 88)}<small class="num">${esc(m.days)}</small></button>`;
   if (all.length) b += `<div class="section-h">Gablota</div><div class="ms-case">${all.map(btn).join('')}</div>`;
@@ -292,12 +300,13 @@ function msNew(before) { // nowe kamienie w kolejności zdobycia; z kilku tego s
 function showMilestones(list, done, view = false) {
   const w = (m) => (m.r === 6 ? (m.v === 'all' ? 9 : 2.5) : m.r), L = list.map((m, i) => [m, i]).sort((a, b) => w(b[0]) - w(a[0]) || a[1] - b[1]).map((x) => x[0]);
   const rm = reduceMotion(), ov = document.createElement('div'), pic = (m, z, v) => (m.r === 6 ? eggHTML(m.v, z) : medalHTML(m.r, z, v ? m.v : ''));
-  ov.className = 'msp-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Kamień milowy');
+  const ranks = (m) => { const R = msRanks(m); return R.length ? `<div class="msp-rs">${R.map((x) => `<div class="${x.now ? 'now' : x.on ? '' : 'off'}">${medalHTML(x.r, 30)}<span>${x.name}</span><b class="num">${esc(x.v)}</b></div>`).join('')}${msRankNote(m) ? `<p>${esc(msRankNote(m))}</p>` : ''}</div>` : ''; };
+  ov.className = view ? 'msp-ov view' : 'msp-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Kamień milowy');
   document.body.appendChild(ov);
   let sel = 0, busy = true;
   const draw = () => {
     const m = L[sel];
-    ov.innerHTML = `<div class="msp${ov.classList.contains('on') ? ' in' : ''}"><div class="msp-badge">${pic(m, 220, true)}</div><b class="msp-v">${esc(m.s)}</b><div class="msp-d">${esc(m.q)}${m.date ? ` · ${esc(m.date)}` : ''}</div>${m.took ? `<div class="msp-d">${esc(m.took)}</div>` : ''}</div>${L.length > 1 ? `<div class="msp-row">${L.map((x, i) => (i === sel ? '' : `<button data-i="${i}" aria-label="${esc(`${x.s}${x.r === 6 ? '' : ', ' + x.v}`)}">${pic(x, L.length > 5 ? 44 : 56)}${x.r === 6 ? '' : `<b class="num">${esc(x.v)}</b>`}</button>`)).join('')}</div>` : ''}`;
+    ov.innerHTML = `<div class="msp${ov.classList.contains('on') ? ' in' : ''}"><div class="msp-badge">${pic(m, 220, true)}</div><b class="msp-v">${esc(m.s)}</b><div class="msp-d">${esc(m.q)}${m.date ? ` · ${esc(m.date)}` : ''}</div>${m.took ? `<div class="msp-d">${esc(m.took)}</div>` : ''}${view ? ranks(m) : ''}</div>${L.length > 1 ? `<div class="msp-row">${L.map((x, i) => (i === sel ? '' : `<button data-i="${i}" aria-label="${esc(`${x.s}${x.r === 6 ? '' : ', ' + x.v}`)}">${pic(x, L.length > 5 ? 44 : 56)}${x.r === 6 ? '' : `<b class="num">${esc(x.v)}</b>`}</button>`)).join('')}</div>` : ''}`;
   };
   draw(); void ov.offsetWidth; ov.classList.add('on'); ov.firstElementChild.classList.add('in');
   if (!rm && !view) setTimeout(() => { const b = ov.querySelector('.msp-badge'); if (b) burst(() => { if (!b.isConnected) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, { n: [28, 48, 84, 120, 170, 190, 110][L[0].r], speed: 6 + L[0].r, from: 108, life: 560 + 110 * L[0].r }); }, 560);
