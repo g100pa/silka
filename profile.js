@@ -1,6 +1,6 @@
 // Siłka 2.7.0 — Profil jako statystyki (wybór Grega 2026-12-19, makieta „do budowy”, wersja 2 „Karty”):
 // okres (Tydzień / Miesiąc / Rok / Wszystko) + lata przyciskami, kamienie milowe do przesuwania, karty statystyk
-// Znacznik wgrania: 3.0.0-31 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-35 (sprawdza go sw.js).
 // z porównaniem do poprzedniego okresu, rok w kratkach, ciekawostki i porównanie lat. Ustawienia pod zębatką.
 'use strict';
 
@@ -309,12 +309,11 @@ function showMilestones(list, done, view = false) {
     ov.innerHTML = `<div class="msp${ov.classList.contains('on') ? ' in' : ''}"><div class="msp-badge">${pic(m, 220, true)}</div><b class="msp-v">${esc(m.s)}</b><div class="msp-d">${esc(m.q)}${m.date ? ` · ${esc(m.date)}` : ''}</div>${m.took ? `<div class="msp-d">${esc(m.took)}</div>` : ''}${view ? ranks(m) : ''}</div>${L.length > 1 ? `<div class="msp-row">${L.map((x, i) => (i === sel ? '' : `<button data-i="${i}" aria-label="${esc(`${x.s}${x.r === 6 ? '' : ', ' + x.v}`)}">${pic(x, L.length > 5 ? 44 : 56)}${x.r === 6 ? '' : `<b class="num">${esc(x.v)}</b>`}</button>`)).join('')}</div>` : ''}`;
   };
   draw(); void ov.offsetWidth; ov.classList.add('on'); ov.firstElementChild.classList.add('in');
-  if (!rm && !view) setTimeout(() => { const b = ov.querySelector('.msp-badge'); if (b) burst(() => { if (!b.isConnected) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, { n: [28, 48, 84, 120, 170, 190, 110][L[0].r], speed: 6 + L[0].r, from: 108, life: 560 + 110 * L[0].r }); }, 560);
-  setTimeout(() => { busy = false; }, rm ? 200 : 650);
+  setTimeout(() => { busy = false; }, rm || view ? 0 : 650);
   ov.addEventListener('click', (ev) => {
     if (busy) return;
     const b = ev.target.closest('button[data-i]');
-    if (b) { sel = +b.dataset.i; draw(); return; }
+    if (b) { sel = +b.dataset.i; ov.classList.add('still'); draw(); return; }
     busy = true; ov.classList.remove('on'); ov.querySelector('.msp').classList.replace('in', 'out');
     setTimeout(() => { ov.remove(); if (done) done(); }, rm ? 0 : 280);
   });

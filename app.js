@@ -3,7 +3,7 @@
 'use strict';
 
 const VERSION = '3.0.0';
-const BUILD = 32; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const BUILD = 35; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -126,7 +126,18 @@ const scLabel = (t) => t.replace(/ ([aiouwz]) /gi, ' $1\u00A0'); // „i” nie 
 const CHEV = '<svg class="chev" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5 6.5 6.5l-5 5"/></svg>';
 
 // ---------- Dane ----------
-function blank() { return { format: 1, workouts: [], custom: [], body: [], meas: [], food: [], rest: {}, plans: [], setup: {}, bars: {}, dbn: {}, plst: {}, stack: {}, goals: {}, weekGoal: 3, goalLog: [], healthSkip: {}, sex: 'M', name: '', birth: null, sc: {}, active: null, lastBackup: null }; }
+function blank() { return { format: 1, workouts: [], custom: [], body: [], meas: [], food: [], rest: {}, plans: [], setup: {}, bars: {}, dbn: {}, plst: {}, stack: {}, goals: {}, weekGoal: 3, goalLog: [], healthSkip: {}, sex: 'M', name: '', birth: null, light: null, sched: [], sc: {}, active: null, lastBackup: null }; }
+// BUILD 35: lżejszy tydzień { from, to } albo odłożony { off }. Woła to load(): tylko wbudowane funkcje.
+// BUILD 35: zaplanowane treningi { d: data, k: 'day' | 'run' | 'ride' | 'gym', p: plan, id: dzień planu }. Minione znikają same. Tylko wbudowane funkcje JS (woła to load()).
+function cleanSched(a) {
+  const n = new Date(), now = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+  return (Array.isArray(a) ? a : []).filter((x) => x && /^\d{4}-\d\d-\d\d$/.test(x.d) && x.d >= now && (['run', 'ride', 'gym'].includes(x.k) || (x.k === 'day' && x.id))).slice(0, 300)
+    .map((x) => (x.k === 'day' ? { d: x.d, k: x.k, p: String(x.p || ''), id: String(x.id) } : { d: x.d, k: x.k }));
+}
+function cleanLight(o) {
+  const ok = (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v);
+  return o && ok(o.from) && ok(o.to) ? { from: o.from, to: o.to } : o && ok(o.off) ? { off: o.off } : null;
+}
 const cleanName = (v) => (typeof v === 'string' ? v.trim().slice(0, 24) : '');
 const cleanBirth = (v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && v >= '1900-01-01' && Date.parse(v) < Date.now() ? v : null); // woła to load() na samym starcie: tylko wbudowane funkcje, nic zdefiniowanego niżej
 /// Urodziny (3.0.0): ile lat kończy w dniu iso, 0 = to nie ten dzień. 29 lutego → w latach zwykłych 28 lutego.
@@ -156,7 +167,7 @@ function load() {
       o.workouts = cleanWorkouts(o.workouts); o.active = o.active && Array.isArray(o.active.items) ? cleanItems(o.active) : null;
       fixStravaKm(o.workouts); o.goalLog = cleanGoalLog(o.goalLog); o.healthSkip = cleanHealthSkip(o.healthSkip);
       o.custom = migrateGroups(o.custom); o.rest = cleanRest(o.rest); o.meas = cleanMeas(o.meas); o.food = cleanFood(o.food);
-      o.plans = cleanPlans(o.plans); o.setup = cleanSetup(o.setup); o.bars = cleanBars(o.bars); o.dbn = cleanDbn(o.dbn); o.plst = cleanPlst(o.plst); o.stack = cleanStack(o.stack); o.goals = cleanGoals(o.goals); o.weekGoal = cleanWeekGoal(o.weekGoal); o.sc = cleanSc(o.sc); o.sex = o.sex === 'F' ? 'F' : 'M'; o.name = cleanName(o.name); o.birth = cleanBirth(o.birth);
+      o.plans = cleanPlans(o.plans); o.setup = cleanSetup(o.setup); o.bars = cleanBars(o.bars); o.dbn = cleanDbn(o.dbn); o.plst = cleanPlst(o.plst); o.stack = cleanStack(o.stack); o.goals = cleanGoals(o.goals); o.weekGoal = cleanWeekGoal(o.weekGoal); o.sc = cleanSc(o.sc); o.light = cleanLight(o.light); o.sched = cleanSched(o.sched); o.sex = o.sex === 'F' ? 'F' : 'M'; o.name = cleanName(o.name); o.birth = cleanBirth(o.birth);
       return o;
     }
   } catch (e) { /* uszkodzone dane — obsługa niżej */ }
@@ -625,13 +636,14 @@ function prLabel(p) {
 }
 
 // Ostatni wcześniejszy trening z tym ćwiczeniem.
-function lastSession(exId, w) {
-  let best = null;
+const prIn = (w, exId) => (w.prs || []).some((p) => p.exId === exId); // rekord liczy się także z lżejszego tygodnia
+function lastSession(exId, w, any) { // trening z lżejszego tygodnia nie jest punktem odniesienia (`any` = każdy)
+  let best = null, lite = null;
   for (const x of S.workouts) {
-    if (x.id === w.id || x.start >= w.start) continue;
-    if ((!best || x.start > best.start) && x.items.some((it) => it.exId === exId)) best = x;
+    if (x.id === w.id || x.start >= w.start || !x.items.some((it) => it.exId === exId)) continue;
+    if (x.light && !any && !prIn(x, exId)) { if (!lite || x.start > lite.start) lite = x; } else if (!best || x.start > best.start) best = x;
   }
-  return best;
+  return best || lite;
 }
 // Serie z ostatniego wcześniejszego treningu z tym ćwiczeniem (do kolumny „Poprzednio”).
 function prevSets(exId, w) {
@@ -720,7 +732,7 @@ function stallOf(exId, t = Date.now(), skipId = null) {
   const score = (s) => (e.type === 'bw' ? (s.w || 0) * 1000 + s.r : s.w > 0 && s.r > 0 ? s.w * (1 + Math.min(s.r, 30) / 30) : null);
   const ses = [];
   for (const w of S.workouts) {
-    if (w.id === skipId || w.start >= t) continue;
+    if (w.id === skipId || w.start >= t || (w.light && !prIn(w, exId))) continue;
     const sets = w.items.filter((x) => x.exId === exId).flatMap((x) => x.sets).filter((x) => !x.warm && setValid(x, e.type));
     let v = null, top = 0;
     for (const x of sets) { const sc = score(x); if (sc != null && (v == null || sc > v)) v = sc; top = Math.max(top, x.w || 0); }
@@ -732,7 +744,7 @@ function stallOf(exId, t = Date.now(), skipId = null) {
   for (const x of ses) if (x.v > best.v + 1e-9) best = x;
   const after = ses.filter((x) => x.t > best.t), last = ses[ses.length - 1];
   if (after.length < 2 || t - best.t < STALL_DAYS * DAY_MS || t - last.t > 28 * DAY_MS) return null;
-  return { weeks: Math.floor((t - best.t) / (7 * DAY_MS)), light: best.top > 0 && last.top < best.top * 0.95 };
+  return { weeks: Math.floor((t - best.t) / (7 * DAY_MS)), light: (best.top > 0 && last.top < best.top * 0.95) || S.workouts.some((w) => w.light && w.start > best.t && w.start < t && w.items.some((x) => x.exId === exId)) }; // po lżejszym tygodniu zwykła progresja
 }
 // 3.0.0: zrobiona seria robocza już spełnia podpowiedź (ciężar i powtórzenia nie niższe) → podpowiedź znika.
 function progressHint(it, w) {
@@ -748,7 +760,8 @@ function progressText(it, w) {
   const all = last.items.filter((x) => x.exId === it.exId).flatMap((x) => x.sets);
   const sets = all.filter((s) => !s.warm && setValid(s, e.type));
   if (!sets.length) return '';
-  const days = Math.round((startOfDay(w.start) - startOfDay(last.start)) / 864e5);
+  const days = Math.round((startOfDay(w.start) - startOfDay(lastSession(it.exId, w, true).start)) / 864e5);
+  if (w.light && days <= BREAK_DAYS) return lightHint(e, sets);
   if (RUNLIKE[e.type]) return runHint(sets, days, e.type);
   if (e.type === 'floors') {
     const best = Math.max(...sets.map((s) => s.r || 0));
@@ -911,12 +924,6 @@ function showCheer(hit) {
   const close = () => { if (el.classList.contains('out')) return; el.classList.add('out'); setTimeout(() => el.remove(), 260); };
   el.addEventListener('click', close);
   setTimeout(close, 5000);
-  setTimeout(() => burst(() => {
-    const ring = el.isConnected && !el.classList.contains('out') && el.querySelector('.cheer-ring');
-    if (!ring) return null;
-    const r = ring.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  }, { n: 72, speed: 9, from: 62, life: 800 }), 700);
 }
 function goalDoneW(e, g) { // pierwszy trening z osiągniętym celem (S.workouts: najnowsze pierwsze)
   let hit = null;
@@ -1308,7 +1315,7 @@ function gearEntry(w, i, j) {
     return { label: kg ? `${name} (${fmt(kg, 2)} kg)` : name, run: () => openSheet({ type: 'plates', exId: it.exId, kg: kg || 0, pl: s.pl, i, j }) }; // BUILD 12: także bez ciężaru
   }
   if (itemType(it) === 'bw') { // BUILD 12: masa ciała — pas (+) albo guma (−)
-    const p = prevMatch(prevSets(it.exId, w), it.sets, j), sw = s.w || (p && p.w) || 0;
+    const sw = s.w || 0; // na pasie wisi tylko to, co wpisane: puste pole i 0 = bez dociążenia, tak samo zapisze się seria (Greg, 2026-12-25)
     const bwm = sw < 0 || s.bd ? 'band' : 'belt', lab = bwTitle({ bwm, exId: it.exId });
     return { label: sw ? `${lab} (${sw > 0 ? '+' : '−'}${fmt(Math.abs(sw), 2)} kg)` : lab, run: () => openSheet({ type: 'plates', bw: 1, bwm, exId: it.exId, kg: Math.abs(sw), pl: s.pl, i, j }) };
   }
@@ -1316,7 +1323,7 @@ function gearEntry(w, i, j) {
 }
 function calcKg(w, it, j) { // ciężar serii albo z poprzedniego razu
   const s = it.sets[j], p = prevMatch(prevSets(it.exId, w), it.sets, j) || (j > 0 ? it.sets[j - 1] : null);
-  return s && s.w ? Math.abs(s.w) : p && p.w ? Math.abs(p.w) : null;
+  return s && s.w != null ? Math.abs(s.w) || null : p && p.w ? Math.abs(p.w) : null; // wpisane 0 = pusto, nie „jak ostatnio”
 }
 function openStack(i, j) {
   const w = curW(), it = w && w.items[i];
@@ -1565,6 +1572,7 @@ let sheet = null;
 const cur = () => { const st = nav.stacks[nav.tab]; return st[st.length - 1] || { view: nav.tab }; };
 const curW = () => { const v = cur(); return v.view === 'edit' ? v.draft : S.active; };
 const persist = () => { if (cur().view !== 'edit') save(); };
+const fadeIn = () => { document.documentElement.style.setProperty('--dir', 0); navAnim = 'tab'; }; // ten sam ekran w nowym stanie: samo przenikanie, bez jazdy z boku
 let navAnim = 'tab'; // v2.0: rodzaj przejścia przy najbliższym rysowaniu (pierwsze wejście = jak zmiana karty)
 let flyFrom = null; // v2.3.0: stuknięta nazwa, która przeleci w tytuł następnego ekranu
 
@@ -1746,7 +1754,6 @@ function render(scrollTop = false) {
   segApply(m, prevSeg);
   if (anim && !first) m.querySelectorAll('svg.chart').forEach((c) => drawnCharts.add(chartKey(c)));
   drawCharts(m, first); // v2.0.2: wykres rysuje się, gdy pojawi się na ekranie
-  if (first) motionIn(m, anim);
   miniBar(); // 2.7.0: przed dopasowaniem Ciała — sylwetka mieści się nad mini-paskiem
   if (out.after) out.after(); // np. wstawienie sylwetki 3D
   if (typeof musFill === 'function') { musFill(); btFill(); }
@@ -1951,13 +1958,15 @@ function workoutsByDay() {
 }
 const CAL_END_Y = 2050;
 const CAKE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14h12M3.2 14V9.6c0-.9.7-1.6 1.6-1.6h6.4c.9 0 1.6.7 1.6 1.6V14M3.2 11c1.2.9 2 .9 3.2 0s2-.9 3.2 0 2 .9 3.2 0M8 8V5.4M8 3.4V2.2"/></svg>';
+const CUP = '<svg viewBox="0 0 16 16"><path d="M4.4 1.6h7.2v1.1h2.1v1.5a2.7 2.7 0 0 1-2.5 2.7 3.4 3.4 0 0 1-2.4 2v2.4h1.7v1.9H5.5v-1.9h1.7V8.9a3.4 3.4 0 0 1-2.4-2 2.7 2.7 0 0 1-2.5-2.7V2.7h2.1zm0 2.3h-.9v.3c0 .6.4 1.1.9 1.3zm7.2 0v1.6c.5-.2.9-.7.9-1.3v-.3z" fill="#FFD60A"/></svg>';
 function calendarCard(byDay, stick) {
   if (ui.calM == null) { const d = new Date(); ui.calM = new Date(d.getFullYear(), d.getMonth(), 1).getTime(); }
   if (!ui.calD) ui.calD = todayISO();
   const first = new Date(ui.calM), y = first.getFullYear(), mo = first.getMonth();
   const days = new Date(y, mo + 1, 0).getDate(), lead = (first.getDay() + 6) % 7; // tydzień od poniedziałku
   const today = todayISO();
-  let cells = '', n = 0;
+  let cells = '', n = 0, rec = 0;
+  const due = new Set(S.sched.map((x) => x.d).filter((x) => schedOn(x).length));
   const kc = []; // v1.13.1: jedzenie z Fitatu — średnia kcal miesiąca (pełne dni, bez dziś)
   let k = 0;
   for (let i = 0; i < lead; i++) cells += '<span class="cal-pad"></span>';
@@ -1968,10 +1977,10 @@ function calendarCard(byDay, stick) {
     const fd = foodDay(iso), food = fd && fd.kcal > 0;
     if (food && iso < today) kc.push(fd);
     const prn = ws.reduce((a, w) => a + (w.prs || []).length, 0); // 2.4.0 (Greg): pucharek z liczbą rekordów dnia
-    const cls = ['cal-day', ws.length ? 'has' : '', iso === today ? 'today' : '', iso === ui.calD ? 'sel' : ''].filter(Boolean).join(' ');
-    const label = `${DF_CAL.format(new Date(y, mo, d))}${ws.length ? `, ${ws.length} ${plural(ws.length, 'trening', 'treningi', 'treningów')}` : ''}${prn ? `, ${prn} ${plural(prn, 'rekord', 'rekordy', 'rekordów')}` : ''}${food ? `, ${fd.kcal} kcal` : ''}${bd ? ', urodziny' : ''}${iso === today ? ', dziś' : ''}`;
-    const rings = ws.length ? `<svg class="cr" viewBox="0 0 40 40" aria-hidden="true" style="--k:${k++}"><circle class="rg rw" cx="20" cy="20" r="18" pathLength="1" stroke-dasharray="1" stroke="url(#cal-rg)" style="--len:1"/></svg>` : ''; // 3.0.0 (premium): kółko = trening; kalorie po stuknięciu dnia
-    cells += `<button class="${cls}" data-a="calDay" data-d="${iso}" aria-label="${esc(label)}" aria-pressed="${iso === ui.calD}">${rings}<span class="n">${d}</span>${prn ? '<i class="cal-pr" aria-hidden="true"></i>' : ''}${bd ? `<span class="cal-bd" aria-hidden="true">${CAKE}</span>` : ''}</button>`;
+    rec += prn;
+    const cls = ['cal-day', ws.length ? 'has' : due.has(iso) ? 'due' : '', iso === today ? 'today' : '', iso === ui.calD ? 'sel' : ''].filter(Boolean).join(' ');
+    const label = `${DF_CAL.format(new Date(y, mo, d))}${ws.length ? `, ${ws.length} ${plural(ws.length, 'trening', 'treningi', 'treningów')}` : ''}${prn ? `, ${prn} ${plural(prn, 'rekord', 'rekordy', 'rekordów')}` : ''}${food ? `, ${fd.kcal} kcal` : ''}${bd ? ', urodziny' : ''}${due.has(iso) ? `, zaplanowane: ${schedOn(iso).map((x) => x.name).join(', ')}` : ''}${iso === today ? ', dziś' : ''}`;
+    cells += `<button class="${cls}" data-a="calDay" data-d="${iso}" aria-label="${esc(label)}" aria-pressed="${iso === ui.calD}"><span class="n"${ws.length ? ` style="--k:${k++}"` : ''}>${d}</span>${prn ? `<i class="cal-pr" aria-hidden="true">${CUP}</i>` : ''}${bd ? `<span class="cal-bd" aria-hidden="true">${CAKE}</span>` : ''}</button>`;
   }
   const now = new Date(), atNow = y === now.getFullYear() && mo === now.getMonth();
   const atEnd = y > CAL_END_Y || (y === CAL_END_Y && mo >= 11); // v2.0.20 (Greg): przyszłe miesiące do grudnia 2050
@@ -1979,11 +1988,10 @@ function calendarCard(byDay, stick) {
   return `<div class="card cal${stick ? ' cal-stick' : ''}">
     <div class="cal-head">
       <button class="cal-arrow" data-a="calNav" data-v="-1" aria-label="Poprzedni miesiąc"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg></button>
-      <div class="cal-title"><div class="m">${esc(DF.month.format(first))}</div><div class="c">${n ? `${n} ${plural(n, 'trening', 'treningi', 'treningów')}` : 'bez treningów'}${kc.length ? ` · śr. ${fmt(avg(kc.map((x) => x.kcal)), 0)} kcal` : ''}</div>${kc.length && macroText(macroAvg(kc)) ? `<div class="c">śr. ${esc(macroText(macroAvg(kc)))} g</div>` : ''}</div>
+      <div class="cal-title"><div class="m">${esc(DF.month.format(first))}</div><div class="c">${n ? `${n} ${plural(n, 'trening', 'treningi', 'treningów')}` : 'bez treningów'}${rec ? ` · ${rec} ${plural(rec, 'rekord', 'rekordy', 'rekordów')}` : ''}${kc.length ? ` · śr. ${fmt(avg(kc.map((x) => x.kcal)), 0)} kcal` : ''}</div>${kc.length && macroText(macroAvg(kc)) ? `<div class="c">śr. ${esc(macroText(macroAvg(kc)))} g</div>` : ''}</div>
       <button class="cal-arrow" data-a="calNav" data-v="1" aria-label="Następny miesiąc"${atEnd ? ' disabled' : ''}><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8"/></svg></button>
     </div>
     <div class="cal-wd" aria-hidden="true">${wd}</div>
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="cal-rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#30D158"/><stop offset="1" stop-color="#30D158"/></linearGradient></defs></svg>
     <div class="cal-grid">${cells}</div>
     ${atNow ? '' : '<button class="cal-today" data-a="calToday">Dziś</button>'}
   </div>`;
@@ -1998,6 +2006,9 @@ function calendarDay(byDay) {
   const ws = byDay[ui.calD] || [], bd = bdayAge(ui.calD);
   const [y, m, d] = ui.calD.split('-').map(Number);
   let b = `<div class="section-h">${esc(DF.full.format(new Date(y, m - 1, d)))}</div>` + (bd ? `<div class="card cal-bday">${CAKE}<span>Urodziny</span><b>${bd} ${plural(bd, 'rok', 'lata', 'lat')}</b></div>` : '') + foodLine(ui.calD);
+  const opts = ws.length && !schedOn(ui.calD).length ? [] : schedOpts(ui.calD);
+  if (opts.length) b += `<div class="list sched">${opts.map((o) => `<button class="list-row${o.on ? ' on' : ''}" data-a="sched" data-d="${ui.calD}" data-k="${o.k}"${o.id ? ` data-p="${o.p}" data-id="${o.id}"` : ''} role="checkbox" aria-checked="${!!o.on}"><i aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M3 7.4 5.9 10.2 11 4.4"/></svg></i><div class="grow"><div class="t">${esc(o.name)}</div>${o.sub ? `<div class="s">${esc(o.sub)}</div>` : ''}</div></button>`).join('')}</div>`;
+  if (!ws.length && opts.length) return b;
   if (!ws.length) return b + `<div class="card muted cal-none">${IC.moon}Bez treningu</div>`; // v2.0.9: stały księżyc (rysowany animacją był często niewidoczny — zostawało samo „z”, Greg: „jakiś błąd”)
   for (const w of ws) {
     const st = wStats(w), prs = (w.prs || []).length;
@@ -2100,6 +2111,8 @@ const VIEWS = {
       b += musCard(exMuscles(e), 'ex') + emptyState('results', 'Brak wyników');
     } else {
       // v2.2.0 (Greg): u góry główny rekord dużą liczbą, zmiana w 30 dni i mini-wykres; pozostałe rekordy niżej w kafelkach
+      const now = exToday(e, hist); // co podnieść następnym razem; rekord niżej
+      if (now) b = b.replace('</p>', () => `</p><div class="card ex-hero ex-now"><div class="eh-k">Na dziś</div><div class="eh-v"><i>${now.n} ×</i> ${esc(now.v)}</div><div class="eh-d">${esc(now.last)}</div></div>`);
       let up30 = false;
       const hk = PRK[type].find((k) => rec[k]) || REC[type].find((d) => rec[d[0]])?.[0];
       const hd = hk && REC[type].find((d) => d[0] === hk);
@@ -2107,7 +2120,7 @@ const VIEWS = {
         const hv = rec[hk], before = records(e.id, type, Date.now() - 30 * 864e5)[hk];
         const imp = before ? improveText(type, hk, hv.v, before.v) : '', cdef = CHART[type].find((d) => d[0] === hk) || CHART[type][0]; up30 = !!imp;
         const sp = spark(series(e.id, cdef).slice(-12), cdef[3] === 'min', 'hero-sp');
-        b += `<div class="card ex-hero"><div class="eh-k">${IC.trophy}${esc(hd[1])}</div><div class="eh-v">${esc(fmtVal(hv.v, hd[3], hv.s, type))}</div>
+        b += `<div class="card ex-hero${now ? ' sm' : ''}"><div class="eh-k">${IC.trophy}${esc(hd[1])}</div><div class="eh-v">${esc(fmtVal(hv.v, hd[3], hv.s, type))}</div>
           <div class="eh-d">${esc(DF.dayY.format(hv.t))}${imp ? ` · <b>${esc(imp)}</b> w 30 dni` : ''}</div>${sp}</div>`;
       }
       const dup = (d) => REC[type].find((o) => o[0] !== hk && rec[o[0]] && rec[d[0]] && rec[o[0]].t === rec[d[0]].t && fmtVal(rec[o[0]].v, o[3], rec[o[0]].s, type) === fmtVal(rec[d[0]].v, d[3], rec[d[0]].s, type)) !== d;
@@ -2116,7 +2129,7 @@ const VIEWS = {
       b += strSection(e.id); // 2.9.0
       b += musCard(exMuscles(e), 'ex'); // 2.8.0
       if (type === 'wr') b += repMaxSection(e.id); // 2.6.0
-      const defs = CHART[type].filter((d) => (d[4] !== 'kgp' || S.body.length) && (!RUNLIKE[type] || d[0] === 'maxd' || series(e.id, d).length > 1)), m = defs.find((d) => d[0] === ui.metric[e.id]) || (RUNLIKE[type] && PRK[type].map((k) => defs.find((d) => d[0] === k)).find(Boolean)) || defs[0]; // v2.0.10: 1RM z dociążeniem tylko z wagą ciała
+      const defs = CHART[type].filter((d) => (d[4] !== 'kgp' || S.body.length) && (!RUNLIKE[type] || d[0] === 'maxd' || series(e.id, d).length > 1)).sort((x, y) => (type === 'bw' && hist.some(({ sets }) => sets.some((s) => s.w > 0)) ? (y[0] === 'e1rm') - (x[0] === 'e1rm') : 0)), m = defs.find((d) => d[0] === ui.metric[e.id]) || (RUNLIKE[type] && PRK[type].map((k) => defs.find((d) => d[0] === k)).find(Boolean)) || defs[0]; // v2.0.10: 1RM z dociążeniem tylko z wagą ciała
       const seg = defs.length > 1 ? `<div class="seg${defs.length > 4 ? ' wide' : ''}" role="tablist">${defs.map((d) => `<button class="${d === m ? 'on' : ''}" role="tab" aria-selected="${d === m}" data-a="metric" data-id="${e.id}" data-k="${d[0]}">${d[1]}</button>`).join('')}</div>` : '';
       const gts = goals.map((g) => ({ gm: goalMetric(e, g), g })).filter(({ gm, g }) => (gm.k === m[0] || (type === 'wr' && m[0] === 'maxw')) && !goalDoneW(e, g)).map(({ gm, g }) => ({ v: type === 'wr' && m[0] === 'maxw' ? g.w : gm.target, lo: gm.lo })), // 2.3.0: z kilku celów jeden — najbliższy
         gLine = gts.length ? (gts[0].lo ? Math.max(...gts.map((x) => x.v)) : Math.min(...gts.map((x) => x.v))) : null;
@@ -2159,9 +2172,9 @@ const VIEWS = {
     const bw = [...S.body].sort((a, c) => a.d.localeCompare(c.d)), wt = weightTrend();
     let b = '<div class="card">';
     if (wt) {
-      const d = wt.diff;
-      b += `<div class="big-v"><span class="num">${fmt(wt.last.kg, 1)}</span><small> kg</small>${d != null && Math.abs(d) >= 0.05 ? `<span class="muted"> ${d > 0 ? '+' : '−'}${fmt(Math.abs(d), 1)} kg · ${wt.days} ${plural(wt.days, 'dzień', 'dni', 'dni')}</span>` : ''}</div>`;
-      b += `<div class="small muted" style="margin-bottom:8px">${esc(DF.dayY.format(dayT(wt.last.d)))}</div>`;
+      const n = weightNow(wt);
+      b += `<div class="big-v"><span class="num">${n.v}</span><small> kg</small>${n.avg || wt.diff != null ? `<span class="muted"> ${esc(n.sub)}</span>` : ''}</div>`;
+      b += `<div class="small muted" style="margin-bottom:8px">${n.avg ? `Średnia z 7 dni · ostatnio ${fmt(wt.last.kg, 1)} kg` : esc(DF.dayY.format(dayT(wt.last.d)))}</div>`;
       if (bw.length > 1) b += chart(bw.map((x) => ({ t: dayT(x.d), v: x.kg })), 'kg', 'Najwięcej', false, null, { neutral: true });
     } else b += `<div class="empty-in">${emptyIcon('weight', 'sm')}<p class="muted">Brak pomiarów</p></div>`;
     b += '<button class="btn btn-tinted" data-a="addBody">＋ Dodaj pomiar</button></div>';
@@ -2320,7 +2333,31 @@ function weekRing() { // 3.0.0 (premium): jeden wiersz — liczba dni i dni tygo
   return `<button class="card week-card${done ? ' done' : ''}" data-a="weekGoal" aria-label="Ten tydzień: ${n} z ${goal} ${word}${done ? ', cel zrobiony' : ''}. Zmień cel"><div class="grow wk-v"><b>${n} z ${goal}</b> <span>${word}</span></div><div class="bh-days wk-dd" aria-hidden="true">${dots}</div></button>`;
 }
 // 3.0.0 (premium): dzień planu na dziś = główny przycisk ekranu (pierwszy plan, który ma dzień gotowy do treningu)
+// ---------- BUILD 35: planowanie na datę (wspólne z GSiłką) ----------
+// Obwódka w kalendarzu = zaplanowane, pełne koło = zrobione. „Zrobione” wynika z treningów, więc nic nie trzeba odhaczać.
+const SCHED = { run: 'Bieg', ride: 'Rower', gym: 'Trening siłowy' };
+const planDays = () => S.plans.flatMap((p) => p.days.filter((d) => d.items.length).map((d) => ({ p, d })));
+function schedDone(x) {
+  return S.workouts.some((w) => isoOf(w.start) === x.d && (x.k === 'day' ? !!w.plan && w.plan.d === x.id : w.items.some((it) => (x.k === 'gym' ? !RUNLIKE[itemType(it)] : itemType(it) === x.k))));
+}
+function schedOn(iso) { // zaplanowane i jeszcze niezrobione
+  return S.sched.filter((x) => x.d === iso && !schedDone(x)).map((x) => { const q = x.k === 'day' ? planDays().find((y) => y.d.id === x.id) : null; return x.k === 'day' ? q && { ...x, name: dayName(q.d), day: q } : { ...x, name: SCHED[x.k] }; }).filter(Boolean);
+}
+function schedOpts(iso) { // co można zaplanować tego dnia; kolejność stała, więc po wyborze nic nie skacze
+  if (iso < todayISO()) return [];
+  const on = S.sched.filter((x) => x.d === iso), D = planDays();
+  const L = D.map(({ p, d }) => ({ k: 'day', p: p.id, id: d.id, name: dayName(d), sub: dayText(d), on: on.some((x) => x.k === 'day' && x.id === d.id) }));
+  return (D.length ? L : [{ k: 'gym', name: SCHED.gym }]).concat([{ k: 'run', name: SCHED.run }, { k: 'ride', name: SCHED.ride }]).map((x) => (x.k === 'day' ? x : { ...x, sub: null, on: on.some((y) => y.k === x.k) }));
+}
+function schedNext() { // najbliższy zaplanowany dzień po dzisiejszym; bez planów propozycja: jutro
+  const today = todayISO(), d = [...new Set(S.sched.filter((x) => x.d > today).map((x) => x.d))].sort().find((x) => schedOn(x).length);
+  if (!d) return { d: isoAdd(today, 1), when: null, name: null };
+  return { d, when: d === isoAdd(today, 1) ? 'Jutro' : cap1(DF.day.format(dayT(d))), name: schedOn(d).map((x) => x.name).join(', ') };
+}
+const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function lightSet(v, msg) { const was = S.light; S.light = v; save(); render(); undoFn = () => { S.light = was; save(); render(); }; toast(msg, { a: 'undo', label: 'Cofnij' }); }
 function todayPlan() {
+  const set = schedOn(todayISO()).find((x) => x.k === 'day'); if (set) return set.day; // zaplanowane na dziś przed propozycją z regeneracji
   const rs = S.plans.length ? recoveryStatus() : null;
   for (const p of S.plans) { const td = planToday(p, rs); if (td.d && td.ok && td.d.items.length) return { p, d: td.d }; }
   return null;
@@ -2336,13 +2373,25 @@ function uniqueRecent(n) {
   }
   return out;
 }
+// BUILD 35 (jak w GSiłce): dzień z czasem, ciężarami na dziś i tym, kiedy partie będą gotowe.
+function dayCard({ d, p }, main = true) { // `main`: jeden główny przycisk na ekran, więc przy zaplanowanym biegu ten jest szary
+  const L = dayLifts(d), rest = dayRest(d, recoveryStatus()), last = S.workouts.find((x) => x.plan && x.plan.p === p.id && x.plan.d === d.id), show = L.slice(0, L.length > 6 ? 5 : 6);
+  return `<div class="card day-card"><div class="dc-t">${esc(dayName(d))}</div><div class="dc-s">ok. ${dayTime(d).min} min${last ? ` · Ostatnio ${esc(daysAgoText(last.start))}` : ''}</div>${rest ? `<div class="dc-rest">${esc(rest)}</div>` : ''}
+    <div class="dc-l">${show.map((l) => `<div><span>${esc(l.name)}</span>${l.aim ? `<b><i>${l.n} ×</i> ${esc(l.aim)}</b>` : `<b><i>${esc(l.plan)}</i></b>`}</div>`).join('')}${L.length > show.length ? `<div class="more">i jeszcze ${L.length - show.length}</div>` : ''}</div>
+    <button class="btn ${main ? 'btn-primary' : 'btn-gray'}" data-a="planStart" data-p="${p.id}" data-d="${d.id}">Rozpocznij</button></div>`;
+}
 function workoutHome() {
   let b = installHint() + backupBanner();
   b += weekRing();
   const td = todayPlan();
-  b += td ? `<div class="card day-card"><div class="dc-t">${esc(dayName(td.d))}</div><div class="s muted">${esc(dayText(td.d))}</div><button class="btn btn-primary" data-a="planStart" data-p="${td.p.id}" data-d="${td.d.id}">Rozpocznij</button></div><button class="btn btn-gray" data-a="start">Pusty trening</button>`
-    : '<button class="btn btn-primary" data-a="start">Rozpocznij trening</button>';
-  b += '<button class="btn btn-gray" data-a="stravaPaste">Wklej ze Stravy</button>';
+  const out = schedOn(todayISO()).filter((x) => x.k !== 'day' && x.k !== 'gym'), nx = schedNext(); // bieg albo rower zaplanowany na dziś: wynik wkleja się ze Stravy
+  b += out.map((x, i) => `<div class="card day-card"><div class="dc-t">${esc(x.name)}</div><div class="dc-s">Zaplanowane na dziś</div><button class="btn ${i ? 'btn-gray' : 'btn-primary'}" data-a="stravaPaste">Wklej ze Stravy</button></div>`).join('');
+  b += td ? dayCard(td, !out.length) + '<button class="btn btn-gray" data-a="start">Pusty trening</button>'
+    : `<button class="btn ${out.length ? 'btn-gray' : 'btn-primary'}" data-a="start">Rozpocznij trening</button>`;
+  if (!out.length) b += '<button class="btn btn-gray" data-a="stravaPaste">Wklej ze Stravy</button>';
+  b += `<div class="list"><button class="list-row" data-a="schedGo" data-d="${nx.d}"><div class="grow">${esc(nx.name || 'Zaplanuj trening')}</div>${nx.when ? `<div class="v">${esc(nx.when)}</div>` : ''}${CHEV}</button></div>`;
+  const lt = lightNow() && lightRow(); // tydzień włączony w GSiłce (dane z kopii): tu widać, że trwa, i da się go skończyć
+  if (lt) b += `<div class="card light-card"><div class="grow"><div class="t">${esc(lt.title)}</div><div class="s muted">${esc(lt.sub)}</div></div><button class="row-btn" data-a="lightOff">Zakończ</button></div>`;
   b += plansSection(td && td.d);
   b += goalsSection(); // v1.16
   if (S.workouts.length) {
@@ -2590,11 +2639,11 @@ function setKg(s, ph, e) {
 }
 // Każde ćwiczenie z jego ostatnim treningiem; objętość tylko względem takiego samego treningu z tą samą liczbą serii.
 function vsPrev(w) {
-  if (runTiles(w)) return null;
-  const key = (x) => (x.plan ? `p:${x.plan.p}:${x.plan.d}` : x.items.map((it) => it.exId).join(',')), k = key(w), p = S.workouts.find((x) => x.start < w.start && key(x) === k);
+  if (runTiles(w) || w.light) return null; // lżejszy tydzień miał być lżejszy
+  const key = (x) => (x.plan ? `p:${x.plan.p}:${x.plan.d}` : x.items.map((it) => it.exId).join(',')), k = key(w), p = S.workouts.find((x) => x.start < w.start && !x.light && key(x) === k);
   const rows = [...new Set(w.items.map((it) => it.exId))].map((id) => {
     const e = exById(id), x = topSet(w, id); if (!x) return null;
-    const q = S.workouts.find((o) => o.start < w.start && topSet(o, id)), y = q && topSet(q, id);
+    const q = S.workouts.find((o) => o.start < w.start && !o.light && topSet(o, id)), y = q && topSet(q, id);
     let d = 0, by = null;
     if (y) {
       d = BYREPS[e.type] ? (covers(x, y) && !covers(y, x) ? 1 : covers(y, x) && !covers(x, y) ? -1 : 0) : Math.sign(topSetCmp(e.type)(x, y));
@@ -2612,6 +2661,175 @@ function wTop(w) {
   if (!it) return null;
   const e = exById(it.exId), s = topSet(w, it.exId);
   return { name: e.name, v: setKg(s, null, e) || setShort(s, e.type) };
+}
+// ---------- BUILD 35: wspólne z GSiłką ----------
+const aimText = (t, ph, e) => setKg({ w: t.w ?? null, r: t.r ?? null, t: t.t ?? null, d: t.d ?? null }, ph, e);
+// ---------- Czas dnia planu i krótsza wersja ----------
+// Ile naprawdę trwają treningi Grega wobec wyliczenia z serii i przerw (rozmowy, kolejki, dojście): mediana z ostatnich 10.
+function dayPace() {
+  const L = S.workouts.filter((w) => w.end > w.start && w.items.length > 2).sort((a, b) => b.start - a.start).slice(0, 10)
+    .map((w) => (w.end - w.start) / 1000 / workSecs(w.items.map((it) => ({ exId: it.exId, n: it.sets.length })))).filter((x) => x > 0.4 && x < 4).sort((a, b) => a - b);
+  return L.length < 2 ? 1.25 : Math.min(2.5, Math.max(0.8, (L[(L.length - 1) >> 1] + L[L.length >> 1]) / 2));
+}
+// Sekundy: seria ok. 40 s, przerwa z ustawień ćwiczenia (po ostatniej serii zastępuje ją zmiana stanowiska, 2 min).
+const workSecs = (items) => items.reduce((a, x) => a + x.n * 40 + Math.max(0, x.n - 1) * restSec(x.exId) + 120, 0);
+const round5 = (s) => Math.max(5, Math.round(s / 300) * 5);
+// Skraca dzień do `min` minut. Najpierw po jednej serii mniej (do 2) w ćwiczeniach, które najmniej wnoszą, potem wypadają całe:
+// zawsze to, którego mięśnie robi już coś innego. Kolejność z planu zostaje, plan się nie zmienia.
+function shortDay(d, min, pace) {
+  const L = d.items.map((x, i) => ({ i, exId: x.exId, n: x.n, m: exMuscles(exById(x.exId)) })), fits = () => workSecs(L) * pace <= (min + 2.5) * 60;
+  const gain = (x) => x.m.reduce((a, { g, f }) => { const o = Math.max(0, ...L.filter((y) => y !== x).map((y) => (y.m.find((q) => q.g === g) || { f: 0 }).f)); return a + Math.max(0, f - o) + f * 0.25; }, 0);
+  const least = (A) => A.reduce((a, x) => (a == null || gain(x) <= gain(a) + 1e-9 ? x : a), null); // przy remisie późniejsze w planie
+  while (!fits()) {
+    const cut = L.filter((x) => x.n > 2), one = cut.length ? cut.reduce((a, x) => (x.n > a.n || (x.n === a.n && gain(x) <= gain(a) + 1e-9) ? x : a)) : null;
+    if (one) one.n--; else if (L.length > 1) L.splice(L.indexOf(least(L)), 1); else break;
+  }
+  return L.map((x) => ({ i: x.i, n: x.n, plan: planItemText({ ...d.items[x.i], n: x.n }) }));
+}
+function dayTime(d) {
+  if (!d.items.length) return {};
+  const pace = dayPace(), full = round5(workSecs(lightNow() ? d.items.map((x) => ({ ...x, n: lightN(x.n) })) : d.items) * pace), seen = new Set();
+  if (lightNow()) return { min: full, short: [] }; // lżejszy tydzień już ma mniej serii
+  const short = [60, 45, 30].filter((t) => t <= full - 10).map((t) => { const items = shortDay(d, t, pace); return { min: round5(workSecs(items.map((x) => ({ exId: d.items[x.i].exId, n: x.n }))) * pace), items }; })
+    .filter((x) => x.min < full && !seen.has(x.min) && seen.add(x.min));
+  return { min: full, short };
+}
+// Partie dnia, które jeszcze odpoczywają, i kiedy będą gotowe: „Przód uda · gotowe jutro ok. 9”.
+function dayRest(d, rs) {
+  const gs = d.items.length ? dayReadiness(d, rs).tired : [], at = Math.max(0, ...gs.map((g) => (rs[g] || {}).readyAt || 0));
+  if (!gs.length) return null;
+  const t = gs.join(', ').toLowerCase(), h = new Date(at + 1800e3), days = Math.round((startOfDay(+h) - startOfDay(Date.now())) / 864e5);
+  return t.charAt(0).toUpperCase() + t.slice(1) + (at > Date.now() ? ` · gotowe ${days <= 0 ? 'dziś' : days === 1 ? 'jutro' : DF_DAYTIME.format(h).split(/[ ,]/)[0]} ok. ${h.getHours()}` : '');
+}
+// Ciężary na dziś przed startem: ta sama podpowiedź, którą trening wpisze w serie (prefill).
+function dayLifts(d) {
+  const lt = lightNow(), N = (x) => (lt ? lightN(x.n) : x.n), w = { id: '__p', start: Date.now(), note: '', ...(lt ? { light: 1 } : {}), items: d.items.map((x) => ({ exId: x.exId, lo: x.lo, hi: x.hi, sets: Array.from({ length: N(x) }, () => ({ w: null, warm: false })) })) };
+  return w.items.map((it, i) => {
+    const e = exById(it.exId); progressHint(it, w); const t = hintT && { ...hintT }, p = lastSession(e.id, w), b = p && topSet(p, e.id);
+    return { id: e.id, name: e.name, n: it.sets.length, plan: planItemText(lt ? { ...d.items[i], n: it.sets.length } : d.items[i]), aim: t ? aimText(t, b, e) : null, last: b ? setKg(b, null, e) : null };
+  });
+}
+// Najważniejsze na ekranie ćwiczenia: ile podnieść następnym razem (ta sama podpowiedź co w treningu) i co było ostatnio.
+function exToday(e, hist) {
+  const p = S.plans.flatMap((x) => x.days).flatMap((d) => d.items).find((x) => x.exId === e.id), lt = lightNow(), n = (p && p.n) || 3, w = { id: '__p', start: Date.now(), note: '', ...(lt ? { light: 1 } : {}) };
+  const it = { exId: e.id, lo: p && p.lo, hi: p && p.hi, sets: Array.from({ length: lt ? lightN(n) : n }, () => ({ w: null, warm: false })) }; w.items = [it];
+  progressHint(it, w); const t = hintT && { ...hintT }, s = lastSession(e.id, w), b = s && topSet(s, e.id); if (!t || !b || RUNLIKE[e.type]) return null;
+  const s1 = lastSession(e.id, w, true), b1 = topSet(s1, e.id) || b; // „Ostatnio” = naprawdę ostatni raz, także z lżejszego tygodnia
+  return { v: aimText(t, b, e), n: it.sets.length, last: `Ostatnio ${setKg(b1, null, e)} · ${daysAgoText(s1.start)}`, kg: e.type === 'wr' ? t.w || null : null, lighter: t.w != null && b.w != null && t.w < b.w };
+}
+// Od trzech ważeń w tygodniu liczy się średnia z 7 dni (jeden dzień skacze o kilogram od wody i soli); zmiana = wobec poprzednich 7 dni.
+function bwWeek(bw, end) { const L = bw.filter((x) => x.d <= end && x.d > isoAdd(end, -7)); return { n: L.length, kg: L.reduce((a, x) => a + x.kg, 0) / (L.length || 1) }; }
+function weightNow(wt) {
+  const a = bwWeek(wt.bw, wt.last.d), b = bwWeek(wt.bw, isoAdd(wt.last.d, -7)); if (a.n < 3) return { v: fmt(wt.last.kg, 1), sub: weightDiffText(wt), avg: false };
+  const d = Math.round((a.kg - b.kg) * 10) / 10;
+  return { v: fmt(a.kg, 1), avg: true, sub: b.n < 2 ? `dziś ${fmt(wt.last.kg, 1)}`.replace('dziś', wt.last.d === todayISO() ? 'dziś' : 'ostatnio') : d ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d), 1)} kg w tydzień` : 'bez zmian w tydzień' };
+}
+function weightDiffText(wt) {
+  const d = wt.diff, dd = `${wt.days} ${plural(wt.days, 'dzień', 'dni', 'dni')}`;
+  return d == null ? DF.day.format(dayT(wt.last.d)) : Math.abs(d) >= 0.05 ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d), 1)} kg · ${dd}` : `bez zmian · ${dd}`;
+}
+
+// ---------- Lżejszy tydzień ----------
+// Wyniki stoją w kilku ćwiczeniach naraz (każde ≥ 3 tygodnie bez poprawy, patrz stallOf), a treningów nie brakuje: propozycja 7 dni
+// z ciężarem o ok. 10% mniejszym i jedną serią mniej. Treningi z tych dni nie są punktem odniesienia ani zastojem.
+const LIGHT_DAYS = 7, LIGHT_MIN = 3;
+const lightNow = () => !!(S.light && S.light.to && S.light.from <= todayISO() && S.light.to >= todayISO());
+const lightN = (n) => (n > 2 ? n - 1 : n);
+const lightTo = () => { const n = Math.round((dayT(S.light.to) - dayT(todayISO())) / 864e5); return n <= 0 ? 'do dziś' : n === 1 ? 'do jutra' : `do ${DF.day.format(dayT(S.light.to)).replace(/^\S+,? (?=\d)/, '')}`; };
+function lightOffer() {
+  if (lightNow()) return null;
+  const today = todayISO(), L = S.light;
+  if (L && (L.to ? isoAdd(L.to, 28) : isoAdd(L.off, 14)) > today) return null;
+  const from = Date.now() - 28 * 864e5;
+  if (weekDaysSince(from) < 6) return null; // rzadkie treningi: powodem nie jest zmęczenie
+  const st = Object.keys(usageCounts()).map((id) => ({ id, s: stallOf(id) })).filter((x) => x.s && !x.s.light).sort((a, b) => b.s.weeks - a.s.weeks);
+  return st.length < LIGHT_MIN ? null : { n: st.length, title: `Wyniki stoją w ${st.length} ćwiczeniach`, names: st.map((x) => exById(x.id).name).join(', ') };
+}
+// Wiersz na karcie Trening: trwa, propozycja albo nic.
+function lightRow() {
+  const sub = 'Ciężar −10%, o jedną serię mniej';
+  if (lightNow()) return { on: true, title: `Lżejszy tydzień ${lightTo()}`, sub };
+  const o = lightOffer();
+  return o ? { on: false, title: o.title, sub: `Lżejszy tydzień: ${sub.toLowerCase()}`, names: o.names } : null;
+}
+const weekDaysSince = (t) => new Set(S.workouts.filter((w) => w.start >= t).map((w) => isoOf(w.start))).size;
+// Najbliższy lżejszy ciężar (ok. −10%); kettle mają stałe rozmiary.
+function lessKg(e, top) {
+  if (gearMode(e.id) === 'kb') return [...KB_SIZES].reverse().find((x) => x <= top * 0.92) || top;
+  return e.type === 'bw' ? Math.max(0, Math.round(top * 0.9 / 2.5) * 2.5) : Math.min(top, roundKg(top * 0.9, top));
+}
+function lightHint(e, sets) {
+  const h = 'Lżejszy tydzień';
+  if (e.type === 'wr' || e.type === 'bw') {
+    const top = Math.max(...sets.map((s) => s.w || 0)), r = Math.min(...sets.filter((s) => (s.w || 0) === top).map((s) => s.r));
+    if (top > 0) { const kg = lessKg(e, top); hintT = { w: kg || null, r }; return `${h} — dziś ${kg ? `${e.type === 'bw' ? '+' : ''}${fmt(kg, 2)} kg × ${r}` : `${r} powt.`}`; }
+    hintT = { w: top < 0 ? top : null, r: Math.max(1, Math.round(r * 0.8)) };
+    return `${h} — dziś ${hintT.r} powt.`;
+  }
+  if (e.type === 'time') { hintT = { t: Math.max(5, Math.round(Math.max(...sets.map((s) => s.t)) * 0.8 / 5) * 5) }; return `${h} — dziś ${fmtTime(hintT.t)}`; }
+  return `${h} — dziś krócej i spokojniej`;
+}
+
+// ---------- Zamiana ćwiczenia ----------
+// Trzy ćwiczenia na te same mięśnie: podobieństwo udziałów partii (exMuscles), potem te, które Greg już robił, i inny sprzęt
+// (zamienia się zwykle dlatego, że stanowisko jest zajęte). Ciężar na dziś tylko z własnej historii, bez zgadywania.
+function swapsFor(w, i) {
+  const it = w.items[i], e = it && exById(it.exId);
+  if (!e || !exMap().has(it.exId)) return [];
+  const vec = (x) => Object.fromEntries(exMuscles(x).map(({ g, f }) => [g, f])), len = (v) => Math.hypot(...Object.values(v)) || 1, a = vec(e), la = len(a);
+  const fam = (t) => (BYREPS[t] ? 'r' : RUNLIKE[t] ? 'c' : t), have = new Set(w.items.map((x) => x.exId)), used = usageCounts(), g0 = gearOf(e), multi = !!e.sec;
+  const words = (x) => norm(x.name).split(/[^a-z]+/).filter((q) => q.length > 5).map((q) => q.slice(0, 6)), wa = words(e), one = (x) => /jednor|jednono|jedna/.test(norm(x.name)), kb = (x) => /kettl|swing/.test(norm(x.name)); // ten sam ruch poznaję po nazwie
+  const rear = (x) => /odwrotn|face pull/.test(norm(x.name)); // „Bok i tył barków” to jedna partia, a ruchy są dwa
+  const L = [...exMap().values()].filter((x) => !have.has(x.id) && fam(x.type) === fam(e.type) && (x.group === e.group || (multi && x.sec))).map((x) => {
+    const b = vec(x), dot = Object.keys(a).reduce((s, g) => s + a[g] * (b[g] || 0), 0) / (la * len(b));
+    return { x, dot, same: words(x).some((q) => wa.includes(q)), s: dot + (used[x.id] ? 0.12 : 0) + (gearOf(x) !== g0 ? 0.04 : 0) + (!!x.sec === multi ? 0.06 : 0)
+      + (words(x).some((q) => wa.includes(q)) ? 0.14 : 0) - (rear(x) !== rear(e) ? 0.25 : 0) - (one(x) && !one(e) ? 0.1 : 0) - (kb(x) && !kb(e) ? 0.14 : 0) };
+  }).filter((y) => (y.x.group === e.group ? y.dot >= 0.75 : y.same && y.dot >= 0.55 && (!kb(y.x) || kb(e)))).sort((p, q) => q.s - p.s || p.x.name.localeCompare(q.x.name, 'pl'));
+  const out = [], n = {};
+  for (const y of L) { const g = gearOf(y.x); if ((n[g] || 0) >= 2) continue; n[g] = (n[g] || 0) + 1; out.push(y.x); if (out.length === 3) break; }
+  const left = Math.max(1, it.sets.filter((s) => !s.done && !s.warm).length), keep = hintT;
+  const res = out.map((x) => {
+    const f = { exId: x.id, lo: it.lo, hi: it.hi, sets: Array.from({ length: left }, () => ({ w: null, warm: false })) }, d = { id: w.id, start: w.start, light: w.light, note: '', items: [f] };
+    progressHint(f, d); const t = hintT && { ...hintT }, p = lastSession(x.id, d), b = p && topSet(p, x.id);
+    return { id: x.id, name: x.name, n: left, aim: t ? aimText(t, b, x) : null, last: b ? setKg(b, null, x) : null };
+  });
+  hintT = keep;
+  return res;
+}
+const swapText = (s) => (s.aim ? `${s.n} × ${s.aim}` : s.last ? `ostatnio ${s.last}` : 'pierwszy raz');
+
+// ---------- Symetria obwodów ----------
+// Ostatni dzień, w którym zmierzono obie strony. Do 0,5 cm różnicy to dokładność miarki, więc „równo”.
+const SYM_CM = 0.5;
+function symmetry() {
+  const rows = MEAS.filter((m) => m[2]).map(([k, label]) => {
+    const x = [...S.meas].reverse().find((y) => y[k + 'L'] != null && y[k + 'R'] != null);
+    if (!x) return null;
+    const d = Math.round((x[k + 'L'] - x[k + 'R']) * 10) / 10;
+    return { k, label, d: Math.abs(d), side: Math.abs(d) <= SYM_CM ? '' : d < 0 ? 'lewa' : 'prawa' };
+  }).filter(Boolean);
+  if (!rows.length) return null;
+  const off = rows.filter((r) => r.side).sort((a, b) => b.d - a.d), top = off[0];
+  return { k: (top || rows[0]).k, v: top ? `${top.label}: ${top.side} −${fmt(top.d, 1)} cm` : 'Równo', more: off.length - 1, rows };
+}
+
+// ---------- Strefy tętna ----------
+// Tętno maksymalne z wieku: 208 − 0,7 × wiek (Tanaka i in. 2001); gdy zmierzone było wyższe, liczy się zmierzone. Strefy co 10% od 60%.
+const ZONES = ['Bardzo lekko', 'Lekko', 'Umiarkowanie', 'Mocno', 'Bardzo mocno'];
+function hrTop() {
+  if (!S.birth) return null;
+  const f = Math.round(208 - 0.7 * ((Date.now() - dayT(S.birth)) / (365.25 * 864e5))), seen = S.workouts.map((w) => (w.strava && w.strava.hrx) || 0).filter((x) => x <= f + 15);
+  return Math.max(f, ...seen);
+}
+const zoneLo = (top) => [0, 0.6, 0.7, 0.8, 0.9].map((k) => Math.round(top * k)); // dolna granica stref 1–5
+const zoneOf = (bpm, lo) => { let z = 1; lo.forEach((v, k) => { if (k && bpm >= v) z = k + 1; }); return z; };
+function hrZones(w) { // tylko sam bieg, rower albo pływanie: w siłowym krzywa to głównie przerwy
+  const s = w.strava, top = hrTop(), t = s && (s.t || (w.end - w.start) / 1000);
+  if (!top || !s || !s.pts || s.pts.length < 3 || !(t > 0) || !w.items.length || !w.items.every((it) => RUNLIKE[itemType(it)])) return null;
+  const lo = zoneLo(top), sec = [0, 0, 0, 0, 0], dt = t / (s.pts.length - 1);
+  for (let i = 1; i < s.pts.length; i++) sec[zoneOf((s.pts[i - 1] + s.pts[i]) / 2, lo) - 1] += dt;
+  const mx = Math.max(...sec);
+  return { top, rows: ZONES.map((name, k) => ({ z: k + 1, name, range: k === 0 ? `do ${lo[1] - 1}` : k === 4 ? `od ${lo[4]}` : `${lo[k]}–${lo[k + 1] - 1}`, sec: Math.round(sec[k]), time: fmtTime(Math.round(sec[k])), p: sec[k] / t, main: sec[k] === mx })).reverse() };
 }
 function exSummaries() {
   const out = {};
@@ -2786,15 +3004,10 @@ function ask(title, label, run, destructive = true, hap = false) { menuAt = null
 
 // ---------- v2.0: ruch ----------
 const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-const STAGGER = [0, 40, 75, 105, 130, 152, 170, 185, 197, 207]; // ms — odstępy maleją, całość < 0,25 s
-function motionIn(m, kind) {
-  if (kind === 'tab') [...m.children].slice(0, STAGGER.length).forEach((el, i) => el.style.setProperty('--d', STAGGER[i] + 'ms'));
-  if (!reduceMotion()) m.querySelectorAll('.tile .v, .cu').forEach((el) => countUp(el)); // 2.7.0: też liczby kart Profilu i Ciała
-}
 // v2.2.0 (Greg): „Rozpocznij trening” / „Start” rozrasta się w ekran treningu. BUILD 25: przycisk sam staje się ekranem (jak kafelek), bez zalewania limonką.
 function growFrom(el, draw) {
   if (navFx) navFx.end();
-  if (!el || !el.isConnected || !el.getBoundingClientRect || el.closest('#sheet-root') || reduceMotion()) { navAnim = 'tab'; draw(); return; }
+  if (!el || !el.isConnected || !el.getBoundingClientRect || el.closest('#sheet-root') || reduceMotion()) { fadeIn(); draw(); return; }
   const b = boxOf(el), old = takeScreen();
   navAnim = 'push'; draw();
   fxOpen(old, b, el.matches('.btn-primary, .row-btn'));
@@ -2981,64 +3194,6 @@ const emptyIcon = (k, cls = '') => `<svg class="empty-ic ${cls}" viewBox="0 0 56
 const emptyState = (k, title, extra = '') => `<div class="empty">${emptyIcon(k)}${title ? `<h3>${title}</h3>` : ''}${extra}</div>`;
 const emptyChart = () => `<div class="empty-chart">${emptyIcon('chart', 'sm')}<p class="muted small">Za mało danych</p></div>`;
 
-// ---------- v2.0.2: iskry przy rekordzie (bez bibliotek) ----------
-// 2.4.0 (Greg: „iskry mają bić z pucharka, a nie wisieć w miejscu”): krótkie smugi tryskają z punktu, który w KAŻDEJ
-// klatce biorę z elementu (przewijanie, klawiatura, przerysowanie — iskry idą za pucharem). Płótno mierzę tym samym
-// pomiarem co puchar, więc przesunięta warstwa iPhone'a niczego nie rozjeżdża.
-const BURST_C = ['#B5F23D', '#D7F88F', '#FFD60A', '#FFFFFF'];
-function burst(anchor, o = {}) {
-  if (reduceMotion()) return;
-  const { n = 34, speed = 5, from = 8, life = 520, spread = 320, col = BURST_C } = o;
-  const c = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
-  c.className = 'burst'; c.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(c);
-  const box = c.getBoundingClientRect(), W = box.width || window.innerWidth, H = box.height || window.innerHeight;
-  c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
-  const g = c.getContext('2d');
-  let ox = 0, oy = 0;
-  const aim = () => {
-    const p = anchor();
-    if (!p) return false;
-    const r = c.getBoundingClientRect();
-    ox = p.x - r.left; oy = p.y - r.top;
-    return true;
-  };
-  if (!g || !aim()) { c.remove(); return; }
-  g.scale(dpr, dpr); g.lineCap = 'round';
-  const ps = Array.from({ length: n }, (_, i) => {
-    const a = Math.random() * Math.PI * 2, v = speed * (0.55 + Math.random() * 0.75);
-    return { born: (i / n) * spread, x: Math.cos(a) * from, y: Math.sin(a) * from, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 1.5 + Math.random() * 1.6, c: col[(Math.random() * col.length) | 0] };
-  });
-  const t0 = performance.now(), end = spread + life;
-  let last = t0;
-  const step = (now) => {
-    const t = now - t0, dt = Math.min(3, (now - last) / 16.7); // ta sama prędkość przy 60 i 120 Hz
-    last = now;
-    g.clearRect(0, 0, W, H);
-    if (t >= end || !aim()) { c.remove(); return; }
-    for (const p of ps) {
-      const age = t - p.born;
-      if (age < 0 || age > life) continue;
-      p.vx *= Math.pow(0.9, dt); p.vy = p.vy * Math.pow(0.9, dt) + 0.05 * dt;
-      p.x += p.vx * dt; p.y += p.vy * dt;
-      const k = age / life;
-      g.globalAlpha = 1 - k * k; g.strokeStyle = p.c; g.lineWidth = p.w;
-      g.beginPath(); g.moveTo(ox + p.x, oy + p.y); g.lineTo(ox + p.x - p.vx * 2.6, oy + p.y - p.vy * 2.6); g.stroke();
-    }
-    requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-// Puchar przy serii to ::after na numerze (prawy górny róg) — celuję w jego środek.
-function prBurst(i, j) {
-  burst(() => {
-    const b = document.querySelector(`.srow[data-i="${i}"][data-j="${j}"] .setno`);
-    if (!b) return null;
-    const r = b.getBoundingClientRect();
-    return { x: r.right, y: r.top + 2 };
-  }, { n: 18, speed: 6, from: 7, life: 420, spread: 50, col: ['#FFD60A', '#FFE9A3', '#FFFFFF'] });
-}
-
 // ---------- v2.0.2: przesuń serię w lewo → Usuń (jak w Poczcie; z Cofnij) ----------
 // Tylko ruch w poziomie (pion = przewijanie strony); dalej niż 60% szerokości = usuń od razu, krócej = odsłoń przycisk.
 const SW_OPEN = 84;
@@ -3059,7 +3214,7 @@ function swEatClick() {
 function swDelete(sw) {
   const ds = { ...sw.dataset }, row = sw.lastElementChild;
   // Zapisany trening to historia — pytamy, zamiast kasować samym ruchem palca.
-  if (ds.sw === 'wk') { swClose(sw); askDelW(ds.id, () => { S.workouts = S.workouts.filter((w) => w.id !== ds.id); recomputeAllPRs(); save(); render(); toast('Usunięto trening'); }); return; }
+  if (ds.sw === 'wk') { swClose(sw); askDelW(ds.id, () => rowOut(sw, () => { S.workouts = S.workouts.filter((w) => w.id !== ds.id); recomputeAllPRs(); save(); render(); toast('Usunięto trening'); })); return; }
   const done = () => (ds.sw ? rowDelete(ds) : delSet(+ds.i, +ds.j));
   if (swOpenEl === sw) swOpenEl = null;
   if (reduceMotion()) { done(); return; }
@@ -3071,6 +3226,12 @@ function swDelete(sw) {
     setTimeout(() => rowShift(+ds.i, +ds.j, false, done), 180);
     return;
   }
+  rowOut(sw, done);
+}
+// Wiersz wyjeżdża w lewo, reszta zamyka lukę, dopiero potem zmieniają się dane: tak samo po przesunięciu, po pytaniu i z menu.
+function rowOut(sw, done) {
+  const row = sw && sw.isConnected && sw.lastElementChild;
+  if (!row || reduceMotion()) { done(); return; }
   sw.style.height = sw.offsetHeight + 'px';
   sw.classList.add('gone', 'show');
   row.style.transition = 'transform .22s cubic-bezier(.4,0,1,1)';
@@ -3078,6 +3239,7 @@ function swDelete(sw) {
   setTimeout(() => { sw.style.height = '0px'; }, 140);
   setTimeout(done, 330);
 }
+const menuDelete = (ds) => rowOut([...document.querySelectorAll('#main .sw-row')].find((el) => Object.keys(ds).every((k) => String(el.dataset[k]) === String(ds[k]))), () => rowDelete(ds));
 // BUILD 25: seria przybyła albo znikła — wszystko poniżej jedzie na nowe miejsce, a karta rośnie lub maleje razem z tym (zamiast skoku).
 const SHIFT_T = 360, SHIFT_E = springCss(0.3, SHIFT_T);
 function rowShift(i, j, add, change) {
@@ -3208,6 +3370,9 @@ const pickLabel = () => (sheet.sel.length ? `Dodaj (${sheet.sel.length})` : 'Dod
 
 const SHEETS = {
   actions: () => `<div class="sheet actions" role="dialog" aria-modal="true" aria-label="${esc(sheet.title || 'Opcje')}"><div class="grp">${sheet.title ? `<div class="ttl">${esc(sheet.title)}</div>` : ''}${sheet.acts.map((a, k) => `<button class="${a.destructive ? 'destructive' : ''}" data-a="act" data-k="${k}">${esc(a.label)}${a.hap ? HAP_TAP : ''}</button>`).join('')}</div><div class="grp"><button class="cancel" data-a="closeSheet">Anuluj</button></div></div>`,
+
+  figure: () => sheetWrap('Wybierz płeć', '<p class="muted" style="text-align:center;margin:0 0 14px">Od niej zależy model sylwetki. Zmienisz to w Profilu.</p><div class="fig-pick"><button class="btn btn-gray" data-a="figureSex" data-k="F">Kobieta</button><button class="btn btn-gray" data-a="figureSex" data-k="M">Mężczyzna</button></div>'),
+  swap: () => { const w = curW(), it = w && w.items[sheet.i]; return sheetWrap('Zamień ćwiczenie', it ? `<div class="list swap">${swapsFor(w, sheet.i).map((s) => `<button class="list-row" data-a="swapEx" data-i="${sheet.i}" data-id="${s.id}"><div class="grow"><div class="t">${esc(s.name)}</div><div class="s">${esc(swapText(s))}</div></div></button>`).join('')}</div>` : ''); },
 
   picker: () => `<div class="sheet tall" role="dialog" aria-modal="true" aria-label="${sheet.goal ? 'Cel' : 'Dodaj ćwiczenia'}"><div class="grabber"></div>
     <div class="sheet-head"><button class="nav-btn" data-a="closeSheet" style="justify-self:start">Anuluj</button><h2>${sheet.goal ? 'Cel' : 'Dodaj ćwiczenia'}</h2>${sheet.goal ? '<span></span>' : `<button class="nav-btn bold" id="pick-add" data-a="pickAdd" style="justify-self:end">${pickLabel()}</button>`}</div>
@@ -3451,6 +3616,7 @@ function cleanWorkout(w) {
   }
   const res = { id: w.id, start: w.start, end: w.end, note: (w.note || '').trim(), items };
   if (w.plan) res.plan = w.plan; // v1.12: { p: plan, d: dzień, name: nazwa dnia }
+  if (w.light) res.light = 1; // trening z lżejszego tygodnia
   if (w.src) res.src = w.src;
   if (w.strava) res.strava = w.strava; // v1.15
   if (w.gps) res.gps = w.gps; // trasa biegu z natywnej Siłki: strona jej nie rysuje, ale nie gubi
@@ -3487,7 +3653,7 @@ function moveItem(w, i, dir) {
 }
 
 // ---------- Kopia zapasowa ----------
-const backupJSON = () => JSON.stringify({ app: 'greg-gym', format: 1, version: VERSION, exportedAt: new Date().toISOString(), data: { workouts: S.workouts, custom: S.custom, body: S.body, meas: S.meas, food: S.food, rest: S.rest, plans: S.plans, setup: S.setup, bars: S.bars, dbn: S.dbn, plst: S.plst, stack: S.stack, goals: S.goals, weekGoal: S.weekGoal, goalLog: S.goalLog, healthSkip: S.healthSkip, sex: S.sex, name: S.name, birth: S.birth } }, null, 1);
+const backupJSON = () => JSON.stringify({ app: 'greg-gym', format: 1, version: VERSION, exportedAt: new Date().toISOString(), data: { workouts: S.workouts, custom: S.custom, body: S.body, meas: S.meas, food: S.food, rest: S.rest, plans: S.plans, setup: S.setup, bars: S.bars, dbn: S.dbn, plst: S.plst, stack: S.stack, goals: S.goals, weekGoal: S.weekGoal, goalLog: S.goalLog, healthSkip: S.healthSkip, sex: S.sex, name: S.name, birth: S.birth, light: S.light, sched: S.sched } }, null, 1);
 // v1.9: kopia jednym stuknięciem — dane do schowka, potem Skrót „Kopia zapasowa” (do v2.0.5 „GREG Gym kopia”) zapisuje plik w folderze Skróty w iCloud.
 // Schowek musi być zapisany od razu w obsłudze dotknięcia (wymóg iPhone'a), dlatego bez await przed writeText.
 // v2.2.3 (Greg, nagranie: „nie kieruj do Skrótów, zostań w apce”): „Zrób kopię” = arkusz udostępniania z plikiem nad Siłką
@@ -3539,6 +3705,7 @@ function applyRestore(o, ws, local = false) {
   save(); toast('Przywrócono kopię');
 }
 function restoreInto(o, ws, local) {
+  S.light = cleanLight(o.data.light); S.sched = cleanSched(o.data.sched);
   S.workouts = ws; fixStravaKm(ws);
   S.custom = migrateGroups(o.data.custom);
   S.body = Array.isArray(o.data.body) ? o.data.body.filter((x) => x && x.d && Number.isFinite(x.kg)) : [];
@@ -4340,6 +4507,7 @@ function restRender(done = false, left = 0, r = null) {
     else if (!el.classList.contains('out')) el.classList.add('hidden');
     return;
   }
+  if (!done && el.matches('.done:not(.hidden):not(.out)')) el.classList.remove('in'); // pasek już stoi: nowa przerwa zaczyna się na miejscu
   if (el.classList.contains('hidden') || el.classList.contains('out')) { el.classList.remove('hidden', 'out'); pulse(el, 'in'); }
   el.classList.toggle('done', done);
   const time = done ? '✓' : `${Math.floor(left / 60)}:${pad(left % 60)}`;
@@ -4371,7 +4539,6 @@ const ACTIONS = {
     if (same && !nav.stacks[d.tab].length) { window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); return; } // v2.0: jak w iOS
     if (same) { leaveEdit(nav.stacks[d.tab], () => { nav.stacks[d.tab].splice(1); back(); }); return; }
     goTab(d.tab);
-    pulse($(`.tabbar button[data-tab="${d.tab}"]`), 'bump');
   },
   undo() { const f = undoFn; undoFn = null; $('#toast').classList.remove('show'); if (f) f(); },
   back() { leaveEdit(nav.stacks[nav.tab], back); },
@@ -4436,12 +4603,12 @@ const ACTIONS = {
     }
     const w = curW(), added = sheet.sel.length;
     for (const id of sheet.sel) w.items.push(newItem(id, w));
+    if (w === S.active) prefill(w); // ciężar na dziś jak po „Rozpocznij”
     closeSheet(); persist(); render();
     // Przewiń do pierwszego nowo dodanego ćwiczenia.
     const cards = document.querySelectorAll('.excard');
     const c = cards[cards.length - added];
-    if (c) c.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' });
-    [...cards].slice(-added).forEach((x, k) => { x.style.animationDelay = k * 45 + 'ms'; x.classList.add('row-in'); }); // v2.0
+    if (c) c.scrollIntoView({ block: 'start', behavior: 'instant' }); // okno zjeżdża i odsłania nowe ćwiczenie już na miejscu
   },
   check(d) {
     const w = curW(), it = w.items[+d.i], s = it.sets[+d.j], type = itemType(it);
@@ -4460,15 +4627,14 @@ const ACTIONS = {
     persist(); render();
     const row = document.querySelector(`.srow[data-i="${d.i}"][data-j="${d.j}"]`);
     if (s.done) {
-      const cheered = cur().view !== 'edit' && cheerGoals(w, wait + 350); // 2.4.0
+      if (cur().view !== 'edit') cheerGoals(w, wait + 350); // 2.4.0
       haptic();
       // BUILD 25: jedno uderzenie — zieleń wylewa się spod palca, wiersz ugina się raz i staje; ostatnia seria ugina całą kartę
       if (row && !reduceMotion()) {
         row.style.setProperty('--w', wait + 'ms');
         row.classList.add('wave');
-        if (row.classList.contains('is-pr')) { // rekord: puchar spada na numer i w tej samej chwili lecą iskry
+        if (row.classList.contains('is-pr')) { // rekord: puchar spada na numer
           row.classList.add('pr-new');
-          if (!cheered) setTimeout(() => prBurst(d.i, d.j), wait + 340);
         }
         const card = row.closest('.excard');
         if (card && it.sets.every((x) => x.done || x.warm)) { card.style.setProperty('--w', wait + 'ms'); card.classList.add('shut'); }
@@ -4478,8 +4644,8 @@ const ACTIONS = {
       if (w === S.active && w.rest && w.rest.k === d.i + ':' + d.j) { stopRest(); save(); } // ✓ przez pomyłkę — przerwa po tej serii też znika
     }
     // Timer przerwy tylko w trwającym treningu; w superserii dopiero po ostatnim ćwiczeniu.
-    const nx = w.items[+d.i + 1];
-    if (s.done && w === S.active && cur().view !== 'edit' && !(it.sup && nx && nx.sup === it.sup && nx.sets.some((x) => !x.done))) { startRest(it, s); if (S.active.rest) S.active.rest.k = d.i + ':' + d.j; save(); }
+    const more = it.sup && w.items.slice(+d.i + 1).some((y) => y.sup === it.sup && y.sets.some((x) => !x.done));
+    if (s.done && w === S.active && cur().view !== 'edit' && !more) { startRest(it, s); if (S.active.rest) S.active.rest.k = d.i + ':' + d.j; save(); }
     if (s.done && row) nextInView(row, wait + 240);
   },
   addSet(d) {
@@ -4514,6 +4680,7 @@ const ACTIONS = {
         run: () => addWarmup(w, it),
       });
     }
+    if (cur().view !== 'edit' && it.sets.some((s) => !s.done) && swapsFor(w, i).length) acts.push({ label: 'Zamień ćwiczenie', run: () => openSheet({ type: 'swap', i }) });
     if (TYPES[itemType(it)].rir) { const on = rirOn(it, w); acts.push({ label: on ? 'Ukryj RIR' : 'Pokaż RIR', run: () => { it.rirOn = !on; redraw(); } }); }
     if (!RUNLIKE[itemType(it)]) acts.push({ label: S.setup[it.exId] || PH[it.exId] ? 'Zmień ustawienia stanowiska' : 'Ustawienia stanowiska', run: () => ACTIONS.setupEdit({ id: it.exId }) });
     if (i < w.items.length - 1 && !(it.sup && w.items[i + 1].sup === it.sup)) acts.push({ label: 'Superseria z następnym', run: () => { linkSup(w, i); redraw(); } });
@@ -4529,13 +4696,37 @@ const ACTIONS = {
     });
     actionSheet(exById(it.exId).name, acts);
   },
+  // Zajęte stanowisko: to samo miejsce w treningu, inne ćwiczenie. Zrobione serie zostają przy starym.
+  swapEx(d) {
+    const w = curW(), i = +d.i, it = w && w.items[i];
+    if (!it || !exMap().has(d.id)) return;
+    const was = clone(w.items), left = it.sets.filter((s) => !s.done && !s.warm).length, kept = it.sets.filter((s) => s.done), same = BYREPS[itemType(it)] && BYREPS[exById(d.id).type];
+    const x = { exId: d.id, note: null, sets: Array.from({ length: Math.max(1, left) }, () => ({ w: null, warm: false })) };
+    if (it.sup) x.sup = it.sup;
+    if (it.lo && same) { x.lo = it.lo; x.hi = it.hi; }
+    if (w.light) x.lt = 1; // liczba serii już zmniejszona
+    if (kept.length) { it.sets = kept; w.items.splice(i + 1, 0, x); } else w.items[i] = x;
+    normSup(w); prefill(w);
+    if (sheet) closeSheet();
+    persist(); render();
+    undoFn = () => { w.items = was; persist(); render(); };
+    toast(`Zamieniono na: ${exById(d.id).name}`, { a: 'undo', label: 'Cofnij' });
+  },
+  sched(d) {
+    const same = (x) => x.d === d.d && x.k === d.k && (d.k !== 'day' || x.id === d.id), had = S.sched.some(same);
+    S.sched = cleanSched(had ? S.sched.filter((x) => !same(x)) : S.sched.concat({ d: d.d, k: d.k, p: d.p, id: d.id })); save(); render();
+  },
+  schedGo(d) { const [y, m] = d.d.split('-').map(Number); ui.calM = new Date(y, m - 1, 1).getTime(); ui.calD = d.d; ACTIONS.tab({ tab: 'history' }); },
+  lightOn() { S.light = { from: todayISO(), to: isoAdd(todayISO(), LIGHT_DAYS - 1) }; save(); render(); },
+  lightOff() { const y = isoAdd(todayISO(), -1); lightSet(S.light && S.light.from <= y ? { from: S.light.from, to: y } : null, 'Lżejszy tydzień zakończony'); },
+  lightLater() { lightSet({ off: todayISO() }, 'Propozycja odłożona'); },
   finish(d) {
     const w = S.active;
     if (!w) return;
     const last = w.last || w.start, stale = Date.now() - last > STALE_MS; // 2.4.0
     const { w: done, dropped } = cleanWorkout({ ...w, end: stale ? Math.max(last, w.start + 60e3) : Date.now() });
     if (!done.items.length) {
-      ask('Brak wpisanych serii', 'Odrzuć trening', () => { S.active = null; save(); stopRest(); render(true); });
+      ask('Brak wpisanych serii', 'Odrzuć trening', () => { S.active = null; save(); stopRest(); fadeIn(); render(true); });
       return;
     }
     const notes = [dropped ? `${dropped} ${plural(dropped, 'seria zostanie pominięta', 'serie zostaną pominięte', 'serii zostanie pominiętych')}` : '', stale ? `Czas do ostatniej zmiany: ${DF.time.format(done.end)}` : ''].filter(Boolean);
@@ -4547,7 +4738,7 @@ const ACTIONS = {
       S.workouts.push(done); sortW();
       S.active = null; save(); stopRest();
       nav.stacks.workout = [];
-      navAnim = 'tab'; render(true);
+      fadeIn(); render(true);
       const fresh = msB ? msNew(msB) : [];
       openSheet({ type: 'summary', id: done.id, hold: fresh.length > 0 });
       haptic();
@@ -4556,7 +4747,7 @@ const ACTIONS = {
     if (d && d.now) end(); else ask(msg, 'Zakończ trening', end, false, true);
   },
   cancelW() {
-    ask('Serie z tego treningu zostaną usunięte', 'Odrzuć trening', () => { S.active = null; save(); stopRest(); navAnim = 'tab'; render(true); });
+    ask('Serie z tego treningu zostaną usunięte', 'Odrzuć trening', () => { S.active = null; save(); stopRest(); fadeIn(); render(true); });
   },
 
   restMenu(d) {
@@ -4714,7 +4905,7 @@ const ACTIONS = {
     acts.push({ label: 'Kopiuj dzień', run: () => copyDay(p, day, p) });
     const others = S.plans.filter((x) => x !== p);
     if (others.length) acts.push({ label: 'Kopiuj do innego planu', run: () => actionSheet('Kopiuj do planu', others.map((x) => ({ label: x.name || 'Plan', run: () => copyDay(p, day, x) }))) });
-    acts.push({ label: 'Usuń dzień', destructive: true, run: () => rowDelete({ sw: 'pday', id: p.id, k }) });
+    acts.push({ label: 'Usuń dzień', destructive: true, run: () => menuDelete({ sw: 'pday', id: p.id, k }) });
     actionSheet(dayName(day), acts);
   },
   planItemMenu(d) {
@@ -4740,7 +4931,7 @@ const ACTIONS = {
     if (x.sup) acts.push({ label: 'Rozłącz superserię', run: () => { delete x.sup; redraw(); } });
     if (j > 0) acts.push({ label: 'Przesuń wyżej', run: () => { moveItem(day, j, -1); redraw(); } });
     if (nx) acts.push({ label: 'Przesuń niżej', run: () => { moveItem(day, j, 1); redraw(); } });
-    acts.push({ label: 'Usuń z planu', destructive: true, run: () => rowDelete({ sw: 'pitem', id: p.id, k: d.k, j }) });
+    acts.push({ label: 'Usuń z planu', destructive: true, run: () => menuDelete({ sw: 'pitem', id: p.id, k: d.k, j }) });
     actionSheet(exById(x.exId).name, acts);
   },
   planDel(d) {
@@ -4872,7 +5063,8 @@ const ACTIONS = {
   weekGoal() { openSheet({ type: 'weekgoal' }); }, // v2.0.1
   editMe() { openSheet({ type: 'me', sex: S.sex }); }, // 3.0.0
   meSex(d, el) { sheet.sex = d.k; el.parentNode.querySelectorAll('button').forEach((b) => { const on = b.dataset.k === d.k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); },
-  meSave() { S.name = cleanName($('#me-name').value); S.birth = cleanBirth($('#me-birth').value); S.sex = sheet.sex === 'F' ? 'F' : 'M'; save(); closeSheet(); render(); },
+  meSave() { S.name = cleanName($('#me-name').value); S.birth = cleanBirth($('#me-birth').value); S.sex = sheet.sex === 'F' ? 'F' : 'M'; save(); if (typeof Body3D !== 'undefined') Body3D.sexed(); closeSheet(); render(); },
+  figureSex(d) { S.sex = d.k; save(); closeSheet(); Body3D.sexed(); },
   weekGoalSet(d) {
     const n = cleanWeekGoal(d.v);
     if (n !== S.weekGoal) S.goalLog = cleanGoalLog([...(S.goalLog.length ? S.goalLog : [{ d: '2000-01-01', n: S.weekGoal }]), { d: todayISO(), n }]);
@@ -4918,7 +5110,7 @@ const ACTIONS = {
   foodMenu(d) {
     actionSheet(DF.dayY.format(dayT(d.d)), [
       { label: 'Popraw', run: () => openFoodForm({ ...foodDay(d.d), edit: true }) },
-      { label: 'Usuń dzień', destructive: true, run: () => rowDelete({ sw: 'food', d: d.d }) },
+      { label: 'Usuń dzień', destructive: true, run: () => menuDelete({ sw: 'food', d: d.d }) },
     ]);
   },
 
@@ -4932,7 +5124,7 @@ const ACTIONS = {
     save(); closeSheet(); render(); toast('Zapisano pomiar');
   },
   bodyMenu(d) {
-    actionSheet(DF.dayY.format(dayT(d.d)), [{ label: 'Usuń pomiar', destructive: true, run: () => rowDelete({ sw: 'bw', d: d.d }) }]);
+    actionSheet(DF.dayY.format(dayT(d.d)), [{ label: 'Usuń pomiar', destructive: true, run: () => menuDelete({ sw: 'bw', d: d.d }) }]);
   },
 
   addMeas() { openSheet({ type: 'meas' }); },
@@ -4986,7 +5178,7 @@ const ACTIONS = {
   measMenu(d) {
     actionSheet(DF.dayY.format(dayT(d.d)), [
       { label: 'Edytuj pomiary z tego dnia', run: () => openSheet({ type: 'meas', d: d.d }) },
-      { label: 'Usuń pomiary z tego dnia', destructive: true, run: () => rowDelete({ sw: 'meas', d: d.d }) },
+      { label: 'Usuń pomiary z tego dnia', destructive: true, run: () => menuDelete({ sw: 'meas', d: d.d }) },
     ]);
   },
 
@@ -5567,7 +5759,12 @@ document.addEventListener('click', (ev) => {
 
 // BUILD 32 (Greg): start treningu wpisuje ciężar na dziś w puste serie (`auto` = bez ✓ nie trafia do zapisu); wspólne z GSiłką.
 function prefill(w) {
+  if (lightNow() && !w.items.some((it) => it.sets.some((s) => s.done))) w.light = 1;
   for (const it of w.items) {
+    if (w.light && !it.lt) { // lżejszy tydzień: o jedną serię mniej, raz na ćwiczenie (`lt` żyje tylko w trwającym treningu)
+      it.lt = 1; const k = it.sets.filter((s) => !s.warm).length, j = it.sets.length - 1;
+      if (lightN(k) < k && !it.sets.some((s) => s.done) && !it.sets[j].warm) it.sets.pop();
+    }
     if (it.sets.some((s) => s.done || s.warm)) continue;
     progressHint(it, w);
     const t = hintT && { ...hintT };

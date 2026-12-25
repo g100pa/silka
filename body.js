@@ -1,5 +1,5 @@
 // Siłka — mapa ciała i szacowanie regeneracji partii mięśni.
-// Znacznik wgrania: 3.0.0-25 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-35 (sprawdza go sw.js).
 // Model (szacunek, nie diagnoza): każda seria robocza daje „obciążenie” partii — więcej, gdy ciężar jest bliżej
 // Twojego rekordu (szac. 1RM); ćwiczenia wielostawowe liczą się mocniej niż izolowane; mięśnie pomocnicze dostają
 // część obciążenia. Czas regeneracji = czas bazowy partii × mnożnik zależny od obciążenia (z niedoregenerowaniem
@@ -92,7 +92,7 @@ function btPump() {
   const el = btQueue.shift();
   if (!el) { btBusy = false; return; }
   if (el.isConnected && !el.firstChild) {
-    const p = btParts(el), close = !!el.dataset.g, key = JSON.stringify([p, close]);
+    const p = btParts(el), close = !!el.dataset.g, key = JSON.stringify([p, close, S.sex]);
     let src = btSeen.get(key), old = src != null;
     if (!old) { src = p.length ? Body3D.thumb(p, el.clientWidth, el.clientHeight, close) : ''; if (src || !p.length) btSeen.set(key, src); }
     if (src) { const i = new Image(); i.alt = ''; i.src = src; if (old) i.className = 'old'; el.appendChild(i); }
@@ -311,7 +311,7 @@ function b3Under(meas) {
     const last = S.meas[S.meas.length - 1];
     return `<div class="b3-info b3-when" aria-live="polite"><span class="b3-hint">${last ? `Pomiar · ${esc(DF.dayY.format(dayT(last.d)))}` : 'Brak pomiarów'}</span></div>`;
   }
-  return `<div id="b3-info" class="b3-info" aria-live="polite"></div>`; // BUILD 32 (Greg): bez legendy; miejsce czeka na nazwę stukniętej partii
+  return `<div id="b3-info" class="b3-info" aria-live="polite"></div>`; // BUILD 33 (Greg): stuknięta partia w miejscu suwaka, bez pustego pasa
 }
 function bodyCardTop(meas) {
   return `<div class="b3-top"><div class="b3-mode${meas ? ' r' : ''}" role="tablist" aria-label="Widok sylwetki"><i class="b3-pill" aria-hidden="true"></i>
@@ -323,7 +323,7 @@ function body3dCard(rs) {
   const meas = ui.bodyMode === 'meas';
   const sr = Object.keys(RECOVERY_H).map((g) => `<button data-a="group" data-g="${esc(g)}">${esc(g)}: ${ST[rs[g].st].label}</button>`).join('');
   return `<div class="card b3-card${meas ? ' meas' : ''}">${bodyCardTop(meas)}<div id="b3-slot" class="b3-slot" aria-hidden="true"></div>
-    <div class="b3-turn" role="slider" tabindex="0" aria-label="Obrót sylwetki" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><div class="b3-under">${b3Under(meas)}</div>${bodyStats()}<div class="sr-only">${sr}</div></div>`;
+    <div class="b3-ctl"><div class="b3-turn" role="slider" tabindex="0" aria-label="Obrót sylwetki" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><div class="b3-under">${b3Under(meas)}</div></div>${bodyStats()}<div class="sr-only">${sr}</div></div>`;
 }
 // Waga: ostatni pomiar, zmiana w ostatnich 30 dniach i mały wykres. Jedzenie: dziś (albo ostatni dzień) z limitami z Fitatu.
 function weightTrend() {
@@ -347,6 +347,11 @@ function macroLimits(x) {
   const g = x.g || kcalGoal(x.d);
   return { kcal: g || null, p: x.pg || (g ? Math.round(g * 0.2 / 4) : null), f: x.fg || (g ? Math.round(g * 0.3 / 9) : null), c: x.cg || (g ? Math.round(g * 0.7 / 4) : null) };
 }
+// Ile zostało do celu na dziś (wspólne z GSiłką); null = nie dziś albo bez celu.
+function foodLeft(x) {
+  const lim = macroLimits(x), rest = (v, L) => (x.d === todayISO() && L && v != null ? L - v : null), k = rest(x.kcal, lim.kcal), p = rest(x.p, lim.p);
+  return k == null ? null : { v: fmt(Math.abs(k), 0), over: k < 0, p: p != null && p > 0.5 ? `${fmt(p, 0)} g` : null };
+}
 function macroBar(v, lim, col) {
   if (!lim || v == null) return '<span class="mb"></span>';
   const f = Math.min(1, v / lim), over = v > lim ? Math.min(1, (v - lim) / lim) : 0;
@@ -354,17 +359,19 @@ function macroBar(v, lim, col) {
 }
 function bodyStats() {
   const wt = weightTrend();
-  let w = '<button class="b3-stat" data-a="openWeight"><span class="k">Waga</span>';
+  const now = wt && weightNow(wt);
+  let w = `<button class="b3-stat" data-a="openWeight"><span class="k">Waga${now && now.avg ? ' · śr. 7 dni' : ''}</span>`;
   if (wt) {
-    const d = wt.diff, dt = d != null && Math.abs(d) >= 0.05 ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d), 1)} kg · ${wt.days} ${plural(wt.days, 'dzień', 'dni', 'dni')}` : d != null ? `bez zmian · ${wt.days} ${plural(wt.days, 'dzień', 'dni', 'dni')}` : esc(DF.day.format(dayT(wt.last.d)));
-    w += `<span class="b3-wrow"><span class="v num">${fmt(wt.last.kg, 1)}<small> kg</small></span>${sparkSvg(wt.bw.slice(-10).map((x) => x.kg))}</span><span class="s">${dt}</span>`;
+    w += `<span class="b3-wrow"><span class="v num">${now.v}<small> kg</small></span>${sparkSvg(wt.bw.slice(-10).map((x) => x.kg))}</span><span class="s">${esc(now.sub)}</span>`;
   } else w += '<span class="v num">—</span><span class="s">Brak pomiaru</span>';
   w += '</button>';
   const today = todayISO(), list = S.food.filter((x) => x.kcal > 0), x = foodDay(today) || list[list.length - 1];
   let f = '<button class="b3-stat food" data-a="openFood">';
   if (x && x.kcal > 0) {
     const lim = macroLimits(x), when = x.d === today ? 'dziś' : x.d === isoAdd(today, -1) ? 'wczoraj' : DF.day.format(dayT(x.d));
-    f += `<span class="k">Jedzenie · ${esc(when)}</span><span class="v num">${fmt(x.kcal, 0)}${lim.kcal ? `<small> / ${fmt(lim.kcal, 0)}</small>` : '<small> kcal</small>'}</span>`;
+    const left = foodLeft(x); // dziś ważniejsze od zjedzonego jest to, co zostało do celu
+    f += left ? `<span class="k">${left.over ? 'Ponad cel dziś' : 'Zostało dziś'}</span><span class="v num${left.over ? ' over' : ''}">${left.v}<small> kcal</small></span>`
+      : `<span class="k">Jedzenie · ${esc(when)}</span><span class="v num">${fmt(x.kcal, 0)}${lim.kcal ? `<small> / ${fmt(lim.kcal, 0)}</small>` : '<small> kcal</small>'}</span>`;
     f += macroBar(x.kcal, lim.kcal, FOOD_COL.kcal);
     f += `<span class="mrow">${[['p', 'B'], ['f', 'T'], ['c', 'W']].map(([k, l]) => `<span class="mc">${macroBar(x[k], lim[k], FOOD_COL[k])}<span class="ml">${l} <b>${x[k] != null ? fmt(x[k], 0) : '—'}</b></span></span>`).join('')}</span>`;
   } else f += '<span class="k">Jedzenie</span><span class="v num">—</span><span class="s">Wklej z Fitatu</span>';
@@ -372,6 +379,11 @@ function bodyStats() {
   return `<div class="b3-stats">${w}<i class="sep" aria-hidden="true"></i>${f}</div>`;
 }
 
+// Płeć zmienia model sylwetki; kto nie wypełnił Profilu, dostaje pytanie raz, nad samą sylwetką (jak w GSiłce).
+function askFigure() {
+  if (S.sex === 'F' || S.name || S.birth || S.active || localStorage.getItem('silka.figure')) return;
+  setTimeout(() => { if (sheet || document.querySelector('.overlay') || !document.querySelector('#b3-slot')) return; localStorage.setItem('silka.figure', '1'); openSheet({ type: 'figure' }); }, 900);
+}
 // ---------- Widoki ----------
 VIEWS.body = () => {
   const rs = recoveryStatus();
@@ -382,7 +394,7 @@ VIEWS.body = () => {
   // 2.7.0 (Greg): bez „Rozpocznij trening” i „Na dziś” — Ciało to sylwetka, miarka, waga i jedzenie
   b += use3d ? body3dCard(rs) : `<div class="card">${bodyMap(rs)}${bodyStats()}</div>`;
   const meas = ui.bodyMode === 'meas';
-  return { title: '', bare: true, body: b, after: use3d ? () => { fitBodySlot(); Body3D.mount($('#b3-slot'), rs, meas ? null : regenFrom(), { mode: ui.bodyMode, tags: measTags() }); } : null };
+  return { title: '', bare: true, body: b, after: use3d ? () => { fitBodySlot(); Body3D.mount($('#b3-slot'), rs, meas ? null : regenFrom(), { mode: ui.bodyMode, tags: measTags() }); askFigure(); } : null };
 };
 // v2.2.0: przejście kolorów „wczoraj → dziś” raz na uruchomienie aplikacji (nie przy każdym wejściu na Ciało).
 function regenFrom() {
