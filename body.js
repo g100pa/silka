@@ -311,7 +311,7 @@ function b3Under(meas) {
     const last = S.meas[S.meas.length - 1];
     return `<div class="b3-info b3-when" aria-live="polite"><span class="b3-hint">${last ? `Pomiar · ${esc(DF.dayY.format(dayT(last.d)))}` : 'Brak pomiarów'}</span></div>`;
   }
-  return `<div id="b3-info" class="b3-info" aria-live="polite">${legend()}</div>`;
+  return `<div id="b3-info" class="b3-info" aria-live="polite"></div>`; // BUILD 32 (Greg): bez legendy; miejsce czeka na nazwę stukniętej partii
 }
 function bodyCardTop(meas) {
   return `<div class="b3-top"><div class="b3-mode${meas ? ' r' : ''}" role="tablist" aria-label="Widok sylwetki"><i class="b3-pill" aria-hidden="true"></i>
@@ -321,10 +321,9 @@ function bodyCardTop(meas) {
 }
 function body3dCard(rs) {
   const meas = ui.bodyMode === 'meas';
-  const turn = [['Przód', 0], ['Bok', 90], ['Tył', 180]].map(([l, y]) => `<button data-a="b3turn" data-y="${y}">${l}</button>`).join('');
   const sr = Object.keys(RECOVERY_H).map((g) => `<button data-a="group" data-g="${esc(g)}">${esc(g)}: ${ST[rs[g].st].label}</button>`).join('');
   return `<div class="card b3-card${meas ? ' meas' : ''}">${bodyCardTop(meas)}<div id="b3-slot" class="b3-slot" aria-hidden="true"></div>
-    <div class="seg b3-seg">${turn}</div><div class="b3-under">${b3Under(meas)}</div>${bodyStats()}<div class="sr-only">${sr}</div></div>`;
+    <div class="b3-turn" role="slider" tabindex="0" aria-label="Obrót sylwetki" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><div class="b3-under">${b3Under(meas)}</div>${bodyStats()}<div class="sr-only">${sr}</div></div>`;
 }
 // Waga: ostatni pomiar, zmiana w ostatnich 30 dniach i mały wykres. Jedzenie: dziś (albo ostatni dzień) z limitami z Fitatu.
 function weightTrend() {

@@ -3,7 +3,7 @@
 'use strict';
 
 const VERSION = '3.0.0';
-const BUILD = 31; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const BUILD = 32; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -981,7 +981,7 @@ function wStats(w) {
   for (const it of w.items) {
     const t = itemType(it);
     for (const s of it.sets) {
-      if (s.warm || !setValid(s, t)) continue;
+      if (s.warm || (s.auto && !s.done) || !setValid(s, t)) continue;
       sets++;
       if (t === 'wr') vol += (s.w || 0) * s.r;
       if (RUNLIKE[t] && s.d > 0) km += s.d / 1000;
@@ -1286,10 +1286,11 @@ function stackSet(v) { // ciężar z dotyku sprzętu = ciężar serii (szafa, ke
   const s = sheet, w = curW(), it = w && w.items[s.i], set = it && it.exId === s.exId ? it.sets[s.j] : null;
   s.kg = Math.min(gearCap(s), Math.max(0, Math.round(v * 100) / 100));
   if (set) {
+    const was = set.w;
     set.w = s.kg ? s.kg * gearSign(s) : null;
     if (plMine(s, plGeo(s))) set.pl = plSort(s.pl); else delete set.pl;
     if (isBwSheet(s) && s.bwm === 'band' && s.kg) set.bd = 1; else delete set.bd; // BUILD 13: guma zapamiętana (przy pompkach ciężar jest na plusie jak pas)
-    delete set.auto;
+    delete set.auto; spreadW(it, s.j, was);
     persist(); render(); markPRs(w, s.exId, itemType(it), cur().view !== 'edit');
   }
   renderSheet();
@@ -2030,8 +2031,8 @@ const VIEWS = {
         continue;
       }
       const w = r.w;
-      const st = wStats(w), prs = (w.prs || []).length, fd = foodDay(isoOf(w.start)); // v1.13.2: kcal z dnia treningu
-      b += swRow('wk', `data-id="${w.id}"`, `<button class="list-row" data-a="openW" data-id="${w.id}">${btHtml('bt-w', `data-w="${w.id}"`)}<div class="grow"><div class="t">${esc(wTitle(w))}</div><div class="s">${esc(DF.day.format(w.start))}</div><div class="s">${wLine(w, st)}${prs ? ` · ${IC.trophy} ${prs}` : ''}${w.strava && w.strava.hr ? ` · ${hrBeat(w.strava.hr)}` : ''}</div>${fd && fd.kcal > 0 ? `<div class="s">${IC.food} ${fmt(fd.kcal, 0)} kcal${macroText(fd) ? ` · ${esc(macroText(fd))}` : ''}</div>` : ''}</div>${CHEV}</button>`);
+      const st = wStats(w), prs = (w.prs || []).length, fd = foodDay(isoOf(w.start)), tp = wTop(w); // v1.13.2: kcal z dnia treningu; BUILD 32 (Greg): najlepsza seria
+      b += swRow('wk', `data-id="${w.id}"`, `<button class="list-row" data-a="openW" data-id="${w.id}">${btHtml('bt-w', `data-w="${w.id}"`)}<div class="grow"><div class="t">${esc(wTitle(w))}</div><div class="s">${esc(DF.day.format(w.start))}${tp ? ` · ${dur(w.end - w.start)}` : ''}</div><div class="s">${tp ? `${esc(tp.name)} <b class="w-top num">${esc(tp.v)}</b>` : wLine(w, st)}${prs ? ` · ${IC.trophy} ${prs}` : ''}${w.strava && w.strava.hr ? ` · ${hrBeat(w.strava.hr)}` : ''}</div>${fd && fd.kcal > 0 ? `<div class="s">${IC.food} ${fmt(fd.kcal, 0)} kcal${macroText(fd) ? ` · ${esc(macroText(fd))}` : ''}</div>` : ''}</div>${CHEV}</button>`);
     }
     return { title: 'Historia', large: true, body: b + '</div>' };
   },
@@ -2120,7 +2121,7 @@ const VIEWS = {
       const gts = goals.map((g) => ({ gm: goalMetric(e, g), g })).filter(({ gm, g }) => (gm.k === m[0] || (type === 'wr' && m[0] === 'maxw')) && !goalDoneW(e, g)).map(({ gm, g }) => ({ v: type === 'wr' && m[0] === 'maxw' ? g.w : gm.target, lo: gm.lo })), // 2.3.0: z kilku celów jeden — najbliższy
         gLine = gts.length ? (gts[0].lo ? Math.max(...gts.map((x) => x.v)) : Math.min(...gts.map((x) => x.v))) : null;
       const stl = up30 ? null : stallOf(e.id); // 2.7.0: znak zastoju (nie obok przyrostu z 30 dni)
-      b += `<div class="section-h${stl ? ' sh-row' : ''}">Postęp${stl ? `<span class="stall-l">Zastój · ${stl.weeks} tyg.</span>` : ''}</div><div class="card">${seg}${chart(series(e.id, m), m[4], 'Najlepiej', m[3] === 'min', gLine, { neutral: m[0] === 'e1rm' })}</div>`;
+      b += `<div class="section-h${stl ? ' sh-row' : ''}">Postęp${stl ? `<span class="stall-l">${stl.weeks} tyg. bez poprawy</span>` : ''}</div><div class="card">${seg}${chart(series(e.id, m), m[4], 'Najlepiej', m[3] === 'min', gLine, { neutral: m[0] === 'e1rm' })}</div>`;
       b += `<div class="section-h">Historia</div><div class="list">${hist.slice(0, 30).map(({ w, sets }) => `<button class="list-row" data-a="openW" data-id="${w.id}"><div class="grow"><div class="t">${esc(DF.day.format(w.start))}</div><div class="sets-ro">${setsText(sets, type)}</div></div>${CHEV}</button>`).join('')}</div>`;
     }
     if (e.custom) b += `<button class="btn btn-gray" data-a="editEx" data-id="${e.id}">Edytuj ćwiczenie</button><button class="btn btn-danger" data-a="delEx" data-id="${e.id}">Usuń ćwiczenie</button>`;
@@ -2482,7 +2483,7 @@ function placeChartHaps() {
 }
 function hapTaps() {
   placeChartHaps();
-  document.querySelectorAll('.tabbar button, [data-a="start"], [data-a="planStart"], [data-a="startFromBody"], [data-a="finish"], .b3-seg button').forEach((b) => {
+  document.querySelectorAll('.tabbar button, [data-a="start"], [data-a="planStart"], [data-a="startFromBody"], [data-a="finish"]').forEach((b) => {
     if (!b.querySelector(':scope > .hap-tap')) b.insertAdjacentHTML('beforeend', HAP_TAP);
   });
 }
@@ -2521,7 +2522,7 @@ function itemCard(w, it, i, mode = 'active') {
   let hints = '';
   if (active) {
     const h = shortHint(progressHint(it, w)), notes = lastNotes(it, w);
-    if (h) hints += hintT && it.sets.some((x) => !x.done) ? `<button class="ex-hint tip" data-a="hintFill" data-i="${i}" aria-label="${esc(h)} Stuknij, żeby wpisać do pustych serii">${IC.up}<span>${esc(h)}</span><b class="hint-go">Wpisz</b></button>` : `<div class="ex-hint tip">${IC.up}<span>${esc(h)}</span></div>`;
+    if (h) hints += hintT && it.sets.some((x) => !x.done && !x.warm && ['w', 'r', 't', 'd'].some((k) => hintT[k] != null && x[k] == null)) ? `<button class="ex-hint tip" data-a="hintFill" data-i="${i}" aria-label="${esc(h)} Stuknij, żeby wpisać do pustych serii">${IC.up}<span>${esc(h)}</span><b class="hint-go">Wpisz</b></button>` : `<div class="ex-hint tip">${IC.up}<span>${esc(h)}</span></div>`;
     if (notes.length) hints += `<div class="ex-hint">${IC.note}<span>Ostatnio: ${notes.map((x) => `„${esc(x)}”`).join(', ')}</span></div>`;
   }
   // v1.12: zakres powtórzeń z planu (np. 8–12) obok nazwy i stałe ustawienia maszyny nad podpowiedziami.
@@ -2575,6 +2576,43 @@ function topSetCmp(type) {
   if (RUNLIKE[type]) return (a, b) => (a.d || 0) - (b.d || 0) || (b.t || 0) - (a.t || 0);
   return null;
 }
+// ---------- BUILD 32: najlepsza seria i porównanie z poprzednim razem (wspólne ze GSiłką) ----------
+function topSet(w, id) {
+  const e = exById(id), c = topSetCmp(e.type), s = exSets(w, id).filter((x) => !x.warm && setValid(x, e.type));
+  return c && s.length ? s.reduce((a, b) => (c(b, a) > 0 ? b : a)) : null;
+}
+// Seria z jednostką: „60 kg × 8”; puste pola uzupełnia `ph` (poprzedni raz). null = seria niepełna.
+function setKg(s, ph, e) {
+  const m = { ...s }; fillSet(m, ph, e.type);
+  if (!setValid(m, e.type)) return null;
+  if (m.w == null) m.w = 0;
+  return e.type === 'floors' ? setShort(m, 'floors') : RUNLIKE[e.type] ? [m.d > 0 ? fmtDist(m.d) : '', m.t > 0 ? fmtTime(m.t) : ''].filter(Boolean).join(' · ') : e.type === 'wr' ? `${fmt(m.w, 2)} kg × ${m.r}` : e.type === 'bw' && m.w ? `${m.w < 0 ? '−' : '+'}${fmt(Math.abs(m.w), 2)} kg × ${m.r}` : setShort(m, e.type);
+}
+// Każde ćwiczenie z jego ostatnim treningiem; objętość tylko względem takiego samego treningu z tą samą liczbą serii.
+function vsPrev(w) {
+  if (runTiles(w)) return null;
+  const key = (x) => (x.plan ? `p:${x.plan.p}:${x.plan.d}` : x.items.map((it) => it.exId).join(',')), k = key(w), p = S.workouts.find((x) => x.start < w.start && key(x) === k);
+  const rows = [...new Set(w.items.map((it) => it.exId))].map((id) => {
+    const e = exById(id), x = topSet(w, id); if (!x) return null;
+    const q = S.workouts.find((o) => o.start < w.start && topSet(o, id)), y = q && topSet(q, id);
+    let d = 0, by = null;
+    if (y) {
+      d = BYREPS[e.type] ? (covers(x, y) && !covers(y, x) ? 1 : covers(y, x) && !covers(x, y) ? -1 : 0) : Math.sign(topSetCmp(e.type)(x, y));
+      if (d > 0 && BYREPS[e.type]) by = kgOf(x) > kgOf(y) ? `+${fmt(kgOf(x) - kgOf(y), 2)} kg` : `+${x.r - y.r} powt.`;
+    }
+    return { id, name: e.name, v: setKg(x, null, e) || setShort(x, e.type), old: y ? setKg(y, null, e) || setShort(y, e.type) : null, d, by };
+  }).filter(Boolean);
+  const a = wStats(w), b = p && wStats(p);
+  return { vol: b && a.vol && b.vol && a.sets === b.sets ? Math.round((a.vol / b.vol - 1) * 100) : null, rows };
+}
+// Najlepsza seria do wiersza Historii: z rekordem treningu, a bez niego z pierwszego ćwiczenia. Sam bieg = null (tam są km).
+function wTop(w) {
+  if (runTiles(w)) return null;
+  const pr = (w.prs || [])[0], it = (pr && w.items.find((x) => x.exId === pr.exId && topSet(w, x.exId))) || w.items.find((x) => !RUNLIKE[itemType(x)] && topSet(w, x.exId)) || w.items.find((x) => topSet(w, x.exId));
+  if (!it) return null;
+  const e = exById(it.exId), s = topSet(w, it.exId);
+  return { name: e.name, v: setKg(s, null, e) || setShort(s, e.type) };
+}
 function exSummaries() {
   const out = {};
   for (const w of [...S.workouts].sort((a, b) => b.start - a.start)) {
@@ -2599,6 +2637,7 @@ function exSumText(e, x) {
 }
 // 3.0.0: pas partii z sylwetką — stuknięcie zostawia na liście tylko tę partię, drugie wraca do wszystkich. Szukanie obejmuje zawsze całość.
 const exStrip = () => (typeof RECOVERY_H === 'undefined' || !btHtml('', '') ? '' : `<div class="ex-strip${ui.exg ? ' on' : ''}">${GROUPS.filter((g) => RECOVERY_H[g]).map((g) => `<button class="exg${ui.exg === g ? ' on' : ''}" data-a="exOnly" data-g="${esc(g)}" aria-pressed="${ui.exg === g}">${btHtml('bt-g', `data-g="${esc(g)}"`)}<span>${esc(g)}</span></button>`).join('')}</div>`);
+const stallLine = (id, counts) => { const st = counts[id] ? stallOf(id) : null; return st ? `<div class="s stall-l">${st.weeks} tyg. bez poprawy</div>` : ''; }; // BUILD 32 (Greg)
 function exList() {
   const q = norm(ui.exq), counts = usageCounts(), sums = exSummaries();
   const all = [...exMap().values()].filter((e) => exMatches(e, q));
@@ -2608,7 +2647,7 @@ function exList() {
     if (!q && ui.exg && g !== ui.exg) continue;
     const list = all.filter((e) => e.group === g).sort((a, c) => (counts[c.id] || 0) - (counts[a.id] || 0) || a.name.localeCompare(c.name, 'pl'));
     if (!list.length) continue;
-    b += `<div class="section-h">${esc(g)}</div><div class="list">${list.map((e) => `<button class="list-row" data-a="openEx" data-id="${e.id}"><div class="grow"><div class="t">${esc(e.name)}</div>${sums[e.id] ? `<div class="s">${exSumText(e, sums[e.id])}</div>` : e.custom ? '<div class="s">Własne</div>' : ''}</div>${CHEV}</button>`).join('')}</div>`;
+    b += `<div class="section-h">${esc(g)}</div><div class="list">${list.map((e) => `<button class="list-row" data-a="openEx" data-id="${e.id}"><div class="grow"><div class="t">${esc(e.name)}</div>${sums[e.id] ? `<div class="s">${exSumText(e, sums[e.id])}</div>` : e.custom ? '<div class="s">Własne</div>' : ''}${stallLine(e.id, counts)}</div>${CHEV}</button>`).join('')}</div>`;
   }
   return b;
 }
@@ -3350,6 +3389,7 @@ const SHEETS = {
     const w = S.workouts.find((x) => x.id === sheet.id);
     if (!w) return '';
     const st = wStats(w), prs = (w.prs || []).map(prLabel);
+    const pg = prGroups(prs), vs = vsPrev(w), vr = vs ? vs.rows.filter((x) => !pg.some((g) => g.name === x.name)) : []; // BUILD 32 (Greg): ćwiczenia bez rekordu obok poprzedniego razu; te z rekordem mają „było” wyżej
     const goals = allGoals().map(({ e, g }) => [e, g]).filter(([e, g]) => w.items.some((it) => it.exId === e.id) && goalDoneW(e, g) === w); // v1.16
     // v2.0.1: ten trening domknął cel tygodnia? (dzień, którego wcześniej nie było, i liczba dni dobiła do celu)
     const wa = weekStart(), wd = w.start >= wa ? weekDays(wa) : null, wn = wd ? wd.size : 0;
@@ -3359,7 +3399,8 @@ const SHEETS = {
     <div class="stagger">
     <div class="sum-h"><div class="grow"><h2>${esc(wTitle(w))}</h2><p class="muted">Trening zapisany · ${dur(w.end - w.start)}</p></div><button class="icon-btn sum-sh" data-a="shareWorkout" data-id="${w.id}" aria-label="Udostępnij jako obrazek"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500M8 7l4-3.800L16 7M8 10.500H6.200A1.700 1.700 0 0 0 4.500 12.200v6.600a1.700 1.700 0 0 0 1.700 1.700h11.600a1.700 1.700 0 0 0 1.700-1.700v-6.600a1.700 1.700 0 0 0-1.700-1.700H16"/></svg></button></div>
     ${wkDone ? `<div class="wk-done">Cel tygodnia zrobiony · ${wn} z ${S.weekGoal}</div>` : ''}
-    ${prs.length ? `<div class="section-h">Nowe rekordy</div><div class="list sum-pr">${prGroups(prs).map((g) => `<div class="list-row"><div class="grow"><div class="t">${IC.trophy} ${esc(g.name)}</div>${g.items.map((p) => `<div class="sp-i"><span>${esc(p.what)}</span>${p.old ? `<span>było ${esc(p.old)}</span>` : ''}<b class="num">${esc(p.v)}</b></div>`).join('')}</div></div>`).join('')}</div>` : ''}
+    ${prs.length ? `<div class="section-h">Nowe rekordy</div><div class="list sum-pr">${pg.map((g) => `<div class="list-row"><div class="grow"><div class="t">${IC.trophy} ${esc(g.name)}</div>${g.items.map((p) => `<div class="sp-i"><span>${esc(p.what)}</span>${p.old ? `<span>było ${esc(p.old)}</span>` : ''}<b class="num">${esc(p.v)}</b></div>`).join('')}</div></div>`).join('')}</div>` : ''}
+    ${vr.length ? `<div class="section-h">Porównanie z poprzednim razem</div><div class="list vs">${vr.map((x) => `<div class="list-row"><div class="grow"><div class="t">${esc(x.name)}</div>${x.old ? `<div class="s">było ${esc(x.old)}</div>` : ''}</div><div class="vs-v num"><b>${esc(x.v)}</b>${x.by ? `<span>${esc(x.by)}</span>` : ''}</div></div>`).join('')}</div>` : ''}
     ${goals.length ? `<div class="section-h">Cel osiągnięty</div><div class="list">${goals.map(([e, g]) => `<div class="list-row"><div class="grow"><div class="t">${esc(e.name)}</div><div class="s">${esc(goalLabel(e, g))}</div></div></div>`).join('')}</div>` : ''}
     <div class="kv"><div class="tile"><div class="k">Serie robocze</div><div class="v">${st.sets}</div></div><div class="tile"><div class="k">${st.vol ? 'Objętość' : st.km ? 'Dystans' : 'Ćwiczenia'}</div><div class="v">${st.vol ? kgT(st.vol) : st.km ? fmt(st.km, 2) + ' km' : w.items.length}</div></div></div>
     ${musCard(workoutMuscles(w), 'w')}</div>
@@ -4374,7 +4415,7 @@ const ACTIONS = {
     const w = { id: uid(), start: Date.now(), note: '', items: [] };
     w.items = src.items.map((it) => ({ exId: it.exId, sup: it.sup, lo: it.lo, hi: it.hi, note: null, sets: it.sets.map((s) => ({ w: null, warm: !!s.warm })) }));
     normSup(w);
-    S.active = w; save();
+    S.active = w; prefill(w); save();
     growFrom(el, () => { nav.tab = 'workout'; nav.stacks.workout = []; render(true); });
   },
   addEx() { const w = curW(); openSheet({ type: 'picker', sel: [], q: '', fresh: w === S.active && !w.items.length }); }, // pusty trening → na górze ▶︎ dzień planu
@@ -4658,7 +4699,7 @@ const ACTIONS = {
       return it;
     });
     normSup(w);
-    S.active = w; save();
+    S.active = w; prefill(w); save();
     if (sheet) closeSheet();
     growFrom(el, () => { nav.tab = 'workout'; nav.stacks.workout = []; render(true); }); // v2.2.0
   },
@@ -5524,6 +5565,25 @@ document.addEventListener('click', (ev) => {
   }
 });
 
+// BUILD 32 (Greg): start treningu wpisuje ciężar na dziś w puste serie (`auto` = bez ✓ nie trafia do zapisu); wspólne z GSiłką.
+function prefill(w) {
+  for (const it of w.items) {
+    if (it.sets.some((s) => s.done || s.warm)) continue;
+    progressHint(it, w);
+    const t = hintT && { ...hintT };
+    if (!t) continue;
+    for (const s of it.sets) { let c = 0; for (const k of ['w', 'r', 't', 'd']) if (t[k] != null && s[k] == null) { s[k] = t[k]; c = 1; } if (c) s.auto = 1; }
+  }
+  return w;
+}
+// Zmieniony ciężar idzie do dalszych serii z podpowiedzi; wpisanych ręcznie nie rusza. Zwraca numery zmienionych serii.
+function spreadW(it, j, was) {
+  const s = it.sets[j], out = [];
+  if (!s || s.warm || s.w === was) return out;
+  it.sets.forEach((x, k) => { if (k > j && x.auto && !x.done) { x.w = s.w; out.push(k); } });
+  return out;
+}
+
 document.addEventListener('input', (ev) => {
   const el = ev.target, f = el.dataset && el.dataset.f;
   if (!f) return;
@@ -5539,6 +5599,7 @@ document.addEventListener('input', (ev) => {
   const s = it.sets[+el.dataset.j];
   if (!s) return;
   if (f === 'snote') { s.n = el.value; persist(); return; }
+  const was = s.w;
   delete s.auto; // v2.0.23: seria poprawiona ręcznie = wpisana przez Grega
   if (f === 't') s.t = parseTime(el.value);
   else if (f === 'rt') s.t = parseRunTime(el.value);
@@ -5549,6 +5610,7 @@ document.addEventListener('input', (ev) => {
   if (f === 'w' && s.w > dbCap(it.exId)) { s.w = DB_MAX; el.value = String(DB_MAX); toast(`Hantle do ${DB_MAX} kg`); }
   if (f === 'r' && s.r != null) s.r = Math.round(s.r);
   if (f === 'w' && s.w > 0 && stackSign(it.exId) < 0) s.w = -s.w; // asysta: klawiatura nie ma minusa
+  if (f === 'w') for (const k of spreadW(it, +el.dataset.j, was)) { const o = document.querySelector(`input[data-f="w"][data-i="${el.dataset.i}"][data-j="${k}"]`); if (o) o.value = fmtIn(s.w); }
   persist();
   const type = itemType(it), row = el.closest('.srow');
   if (row) markPRs(w, it.exId, type, cur().view !== 'edit');

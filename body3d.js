@@ -620,7 +620,6 @@ void main() {
   }
 
   // ---------- Partia pod sylwetką (v1.5: stały wiersz zamiast dymku na modelu — nic nie zasłania ciała) ----------
-  const HINT = '<span class="b3-hint">Dotknij mięśnia, żeby zobaczyć jego stan</span>';
   function showTip(g) {
     if (!infoEl) return;
     if (!tipEl) {
@@ -637,7 +636,7 @@ void main() {
     infoEl.replaceChildren(tipEl);
   }
   function hideTip() {
-    if (infoEl && tipEl && tipEl.parentNode === infoEl) infoEl.innerHTML = infoDef || HINT;
+    if (infoEl && tipEl && tipEl.parentNode === infoEl) infoEl.innerHTML = infoDef;
     if (sel !== -1) { sel = -1; draw(); }
   }
   function select(g, x, y) {
@@ -652,7 +651,7 @@ void main() {
 
   // ---------- Dotyk: obrót, przybliżanie, przesuwanie ----------
   const ptrs = new Map();
-  let gest = null, vel = 0, raf = 0, tween = null, lastT = 0, lastTap = 0;
+  let slide = null, gest = null, vel = 0, raf = 0, tween = null, lastT = 0, lastTap = 0;
   function kick() { if (!raf) raf = requestAnimationFrame(step); }
   function step(t) {
     raf = 0;
@@ -666,8 +665,16 @@ void main() {
     } else if (!ptrs.size && Math.abs(vel) > 0.00004) {
       yaw += vel * dt; vel *= Math.pow(0.93, dt / 16); more = true;
     }
-    draw();
+    draw(); knob();
     if (more) raf = requestAnimationFrame(step); else lastT = 0;
+  }
+  // Suwak obrotu: 0 = przód, 0,5 = bok, 1 = tył; oba profile to środek toru.
+  const rem = () => yaw - Math.round(yaw / (2 * Math.PI)) * 2 * Math.PI;
+  function knob() {
+    const el = document.querySelector('.b3-turn'); if (!el) return;
+    const t = Math.min(1, Math.abs(rem()) / Math.PI);
+    el.lastElementChild.style.setProperty('--x', `${(t * 120).toFixed(1)}px`);
+    const v = Math.round(t * 100); if (el.getAttribute('aria-valuenow') !== String(v)) { el.setAttribute('aria-valuenow', v); el.setAttribute('aria-valuetext', t < 0.25 ? 'Przód' : t > 0.75 ? 'Tył' : 'Bok'); }
   }
   function set(key, v) { if (key === 'yaw') yaw = v; else if (key === 'pitch') pitch = v; else if (key === 'zoom') zoom = v; else if (key === 'panX') panX = v; else panY = v; }
   function animate(to, dur = 550, raw = false) {
@@ -821,6 +828,7 @@ void main() {
         if (wasMeas) setMode('regen');
         if (!introDone) { introDone = true; yaw = -0.9; animate({ yaw: 0 }, 1100); } // krótki obrót na start = „to jest 3D”
         else draw();
+        knob();
       };
       if (model) start(); else load().then(() => { if (model) start(); });
       return true;
@@ -837,6 +845,13 @@ void main() {
       if (Math.abs(d) < 1e-6) d = 0;
       hideTip(); animate({ yaw: yaw + d, pitch: 0 }, 450 + 200 * Math.abs(d) / Q, true);
     },
+    // Suwak pod palcem: ciało zostaje po tej stronie, po której było (bez skoku na drugi profil).
+    slideStart() { const q = rem(); slide = { base: yaw - q, dir: q < -0.02 ? -1 : 1 }; tween = null; vel = 0; hideTip(); return Math.abs(q) / Math.PI; },
+    slideTo(t) { if (!slide) return; yaw = slide.base + slide.dir * Math.min(1, Math.max(0, t)) * Math.PI; tween = null; vel = 0; knob(); kick(); },
+    slideEnd() { // blisko przodu, boku albo tyłu (15°) dociąga do równego kąta
+      if (!slide) return; slide = null;
+      const Q = Math.PI / 2, to = Math.round(yaw / Q) * Q; if (Math.abs(to - yaw) > 0.002 && Math.abs(to - yaw) < 0.262) animate({ yaw: to }, 260, true);
+    },
     groups: GROUPS,
     // 2.7.0: przełącznik Regeneracja / Miarka bez przebudowy ekranu (kapsuła przesuwa się płynnie)
     mode(m, tags) { if (pend) { pend[3] = Object.assign({}, pend[3], { mode: m, tags }); return; } if (!state || failed) return; infoEl = slotEl && slotEl.parentNode ? slotEl.parentNode.querySelector('#b3-info') : null; infoDef = infoEl ? infoEl.innerHTML : ''; if (!model) { mode = m; tagList = tags || []; return; } hideTip(); setMode(m === 'meas' ? 'meas' : 'regen', tags); },
@@ -844,4 +859,29 @@ void main() {
   };
   return api;
 })();
-ACTIONS.b3turn = (d) => Body3D.turn(Number(d.y) * Math.PI / 180);
+// Suwak obrotu sylwetki: przeciąganie obraca, stuknięcie w tor ustawia przód, bok albo tył.
+document.addEventListener('pointerdown', (e) => {
+  const el = e.isPrimary && !e.button && e.target.closest && e.target.closest('.b3-turn');
+  if (!el) return;
+  const id = e.pointerId, x0 = e.clientX; let from = null;
+  try { el.setPointerCapture(id); } catch (x) { /* palec już puszczony */ }
+  const move = (v) => {
+    if (v.pointerId !== id) return;
+    const dx = v.clientX - x0;
+    if (from === null) { if (Math.abs(dx) < 4) return; from = Body3D.slideStart(); el.classList.add('on'); }
+    Body3D.slideTo(from + dx / 120);
+  };
+  const end = (v) => {
+    if (v.pointerId !== id) return;
+    for (const [k, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) el.removeEventListener(k, f);
+    el.classList.remove('on');
+    if (from !== null) Body3D.slideEnd();
+    else if (v.type === 'pointerup') Body3D.turn(Math.min(2, Math.max(0, Math.round((v.clientX - el.getBoundingClientRect().left - 36) / 60))) * Math.PI / 2);
+  };
+  el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+});
+document.addEventListener('keydown', (e) => {
+  if (!e.target.classList || !e.target.classList.contains('b3-turn') || !/^Arrow(Left|Right)$/.test(e.key)) return;
+  e.preventDefault(); const now = Math.round((Number(e.target.getAttribute('aria-valuenow')) || 0) / 50);
+  Body3D.turn(Math.min(2, Math.max(0, now + (e.key === 'ArrowRight' ? 1 : -1))) * Math.PI / 2);
+});
