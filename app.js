@@ -3,7 +3,7 @@
 'use strict';
 
 const VERSION = '3.0.0';
-const BUILD = 35; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const BUILD = 38; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -96,6 +96,7 @@ function dur(ms) {
 // v1.6: mikrofon w treści i w pasku nawigacji zamiast pływającego przycisku (nie zasłania ✓ ani timera przerwy).
 // v1.9: pomiary ciała w cm. Ramię, przedramię, udo, łydka — lewa (L) i prawa (R) strona osobno (wybór Grega).
 const MEAS = [['waist', 'Talia'], ['chest', 'Klatka'], ['shoulders', 'Barki'], ['hips', 'Biodra'], ['arm', 'Ramię', 1], ['fore', 'Przedramię', 1], ['thigh', 'Udo', 1], ['calf', 'Łydka', 1]];
+const sideName = (k, s) => (s === 'L' ? 'Lew' : 'Praw') + (k === 'calf' ? 'a' : 'e'); // łydka: lewa; ramię, przedramię, udo: lewe
 const MEAS_KEYS = MEAS.flatMap(([k, , lr]) => (lr ? [k + 'L', k + 'R'] : [k]));
 const measDef = (k) => MEAS.find((m) => m[0] === k);
 const SHORTCUT_FILES = [ // v2.0.3: Profil → Skróty iPhone'a (pliki w src/shortcuts/)
@@ -1243,7 +1244,8 @@ const stepOf = (exId) => S.stack[exId] || 5;
 const stackSign = (exId) => (exId === 'assisted-pull-up' ? -1 : 1); // asysta zapisywana na minusie
 const ST_P = 33.8, ST_LIFT = 14, ST_Y = 58; // odstęp sztabek, uniesienie, środek pierwszej (punkty; 940 na metr)
 let stPrev = null;
-const stImg = (k, ex = '') => { const [x, y, w, h] = GEAR_IMG[k]; return `<img class="st-i" src="${gearUrl(k)}" alt="" style="left:${n2(x / 3)}px;top:${n2(y / 3)}px;width:${n2(w / 3)}px;height:${n2(h / 3)}px${ex}">`; };
+const stImg = (k, ex = '') => { const [x, y, w, h] = GEAR_IMG[k]; return `<img class="st-i" src="${gearUrl(k)}" alt="" style="left:${n2(x / GEAR_PX)}px;top:${n2(y / GEAR_PX)}px;width:${n2(w / GEAR_PX)}px;height:${n2(h / GEAR_PX)}px${ex}">`; };
+const stNum = (v) => [...fmt(v, 2)].map((c) => `<i class="gi sn${c === ',' ? ' sc' : ''}" style="background-image:url(${gearUrl('rn')});background-position:${c === ',' ? -133.5 : -13 * c}px 0"></i>`).join(''); // cyfry z obrazu: Safari nie ma wąskiej odmiany kroju
 function stackHtml(kg, step) {
   gearWarm(/^r/);
   const pin = kg > 0 ? Math.floor(kg / step + 1e-9) * step : 0, add = Math.round((kg - pin) * 100) / 100, max = Math.floor(STACK_MAX / step), at = Math.min(max, Math.round(pin / step));
@@ -1256,7 +1258,7 @@ function stackHtml(kg, step) {
   let b = '';
   const from1 = was ? Math.min(first, was.first) : first, to1 = (was ? Math.max(first, was.first) : first) + STACK_SHOW; // także sztabki, które właśnie odjeżdżają
   for (let n = Math.max(1, from1 - 1); n <= Math.min(max, to1); n++) {
-    const up = n <= at || (!at && add > 0 && n === 1), v = n * step, inWin = n >= first && n < first + STACK_SHOW, body = `${stImg(up ? 'r1' : 'r0')}<b>${fmt(v, 2)}</b>`, pos = `top:${n2(y(n))}px;z-index:${60 - (n - from1)}`;
+    const up = n <= at || (!at && add > 0 && n === 1), v = n * step, inWin = n >= first && n < first + STACK_SHOW, body = `${stImg(up ? 'r1' : 'r0')}<b>${stNum(v)}</b>`, pos = `top:${n2(y(n))}px;z-index:${60 - (n - from1)}`;
     b += inWin ? `<button class="slab${up ? ' up' : ''}${mv(n)}${pos}" data-a="stackPick" data-v="${v}" aria-pressed="${n === at}" aria-label="${fmt(v, 2)} kg">${body}</button>` : `<span class="slab${mv(n)}${pos}" aria-hidden="true">${body}</span>`;
   }
   if (from1 === 1) b += `<span class="slab${mv(1)}top:${n2(y(1))}px;z-index:61" aria-hidden="true">${stImg('rh')}</span>`;
@@ -1374,7 +1376,7 @@ function plateFan(plates, bump = true, belt = false) {
 }
 let measCtx = null; // szerokość napisu w tym kroju (canvas) — do dopasowania wielkości liter
 function textW(str, size, ls) {
-  try { measCtx = measCtx || document.createElement('canvas').getContext('2d'); measCtx.font = `700 ${size}px 'DIN Condensed','Avenir Next Condensed','Arial Narrow',sans-serif`; return measCtx.measureText(str).width + ls * size * str.length; } catch (e) { return size * 0.56 * str.length; }
+  try { measCtx = measCtx || document.createElement('canvas').getContext('2d'); measCtx.font = `700 condensed ${size}px -apple-system,system-ui,sans-serif`; return measCtx.measureText(str).width + ls * size * str.length; } catch (e) { return size * 0.56 * str.length; }
 }
 const plateFs = (p) => n1((6 + PLATE_FACE[p][0] * 0.2) * 1.38); // v1.12.4 (Greg): napis rośnie z talerzem; v2.0.3: krój wąski → o 12% większy
 const plateKgFs = (p) => n1(Math.max(6, (3 + PLATE_FACE[p][0] * 0.1) * 1.1));
@@ -1394,25 +1396,36 @@ async function gearLoad(left = 3) {
   } catch (e) { if (left > 1) setTimeout(() => gearLoad(left - 1), 5000); }
 }
 if (typeof document !== 'undefined' && typeof fetch === 'function' && typeof Blob === 'function') gearLoad();
+// Safari nie maluje obrazu w SVG, który wczytał się, gdy nic się nie rusza (talerz znikał, zostawał sam cień).
+// Pomaga dopiero ruszenie całego rysunku; kilka razy, bo rozpakowanie dużego obrazu trwa.
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('load', (ev) => {
+  const e = ev.target, v = e && e.tagName === 'image' && e.ownerSVGElement; if (!v) return;
+  clearTimeout(v.gearT);
+  const go = (i) => { v.style.opacity = i % 2 ? '' : '.999'; if (i < 5) v.gearT = setTimeout(() => go(i + 1), [40, 80, 200, 400, 800][i]); };
+  go(0);
+}, true);
 // 3.0.0 BUILD 20 (Greg: „dlaczego sprzęt jest dalej starej jakości”): gryf z talerzami z obrazów modeli 3D natywnej Siłki (`gear/`, `tools/export_web_gear.sh`).
 // Obrazy są bez perspektywy, więc część przesunięta wzdłuż gryfu o x metrów leży na ekranie dokładnie x · GX. Położenie: [lewo, góra, szer., wys.]
-// względem środka części, w pikselach (3 na punkt).
+// względem środka części, w pikselach (4 na punkt).
 const GEAR_IMG = {
-  b2500: [-218, -299, 435, 598], b2000: [-214, -299, 428, 598], b1500: [-209, -298, 417, 596], b1000: [-204, -297, 407, 594], b500: [-200, -296, 400, 592], bar: [-552, -124, 995, 239], c250: [-89, -126, 177, 252], c125: [-74, -106, 148, 212], c50: [-60, -87, 120, 174], c25: [-51, -76, 102, 151], clamp: [-38, -44, 86, 231], s2500: [-202, -296, 403, 592], s2000: [-200, -296, 399, 592], s1500: [-198, -296, 395, 591], s1000: [-146, -214, 291, 428], s500: [-104, -151, 208, 302],
-  chb: [-21, -591, 30, 583], chf: [-12, -587, 33, 579], hb2500: [-272, -299, 544, 598], hb2000: [-270, -299, 539, 598], hb1500: [-266, -298, 532, 596], hb1000: [-263, -297, 525, 594], hb500: [-260, -296, 520, 592], hc250: [-113, -126, 226, 252], hc125: [-95, -106, 189, 212], hc50: [-77, -88, 154, 176], hc25: [-66, -76, 132, 152], hs2500: [-262, -297, 523, 594], hs2000: [-260, -296, 519, 592], hs1500: [-258, -296, 516, 592], hs1000: [-189, -214, 377, 428], hs500: [-134, -151, 267, 302],
-  k4: [-230, -214, 459, 486], k6: [-247, -222, 493, 508], k8: [-353, -277, 703, 654], k10: [-353, -277, 703, 654], k12: [-353, -277, 703, 654], k14: [-353, -277, 703, 654], k16: [-353, -277, 703, 654], k18: [-304, -249, 606, 582], k20: [-353, -277, 703, 654], k22: [-316, -255, 630, 598], k24: [-353, -277, 703, 654], k26: [-326, -261, 650, 613], k28: [-353, -277, 703, 654], k32: [-353, -277, 703, 654], k36: [-353, -277, 703, 654], k40: [-353, -277, 703, 654], k44: [-353, -277, 703, 654], k48: [-353, -277, 703, 654],
-  d10: [-254, -101, 517, 216], d20: [-283, -120, 577, 258], d30: [-304, -133, 619, 288], d40: [-320, -144, 652, 312], d50: [-334, -152, 680, 331], d60: [-346, -160, 705, 349], d70: [-356, -167, 726, 365], d80: [-366, -173, 746, 379], d90: [-375, -179, 765, 392], d100: [-384, -184, 783, 404], d125: [-402, -196, 820, 432], d150: [-418, -206, 854, 455], d175: [-433, -215, 884, 476], d200: [-446, -223, 911, 495], d225: [-458, -231, 936, 514], d250: [-469, -238, 959, 530], d275: [-480, -245, 981, 546], d300: [-490, -251, 1002, 561], d325: [-499, -257, 1021, 575], d350: [-508, -262, 1039, 588], d375: [-516, -268, 1056, 601], d400: [-524, -273, 1073, 613], d425: [-532, -277, 1089, 624], d450: [-540, -282, 1105, 635], d475: [-547, -287, 1120, 647], d500: [-553, -291, 1133, 657],
-  g5: [-456, -86, 924, 289], g10: [-459, -88, 931, 294], g15: [-463, -93, 938, 301], g20: [-467, -104, 947, 315], g25: [-474, -120, 961, 336], g35: [-481, -136, 975, 357],
-  r0: [-375, -243, 805, 300], r1: [-375, -243, 805, 300], ra: [-89, -39, 171, 82], rf: [-457, -12, 991, 24], rh: [-76, -366, 207, 311], rp: [-53, -34, 83, 83] };
+  b500: [-266, -394, 531, 788], b1000: [-271, -395, 541, 790], b1500: [-278, -396, 555, 792], b2000: [-284, -398, 568, 796], b2500: [-289, -399, 577, 798], bar: [-736, -165, 1326, 318], c25: [-69, -101, 138, 202], c25n: [-69, -101, 138, 202], c50: [-80, -117, 160, 233], c50n: [-80, -117, 160, 233], c125: [-99, -142, 198, 283], c125n: [-99, -142, 198, 283], c250: [-119, -168, 237, 336], c250n: [-119, -168, 237, 336], clamp: [-77, -85, 143, 280], s500: [-138, -201, 276, 402], s500n: [-138, -201, 276, 402], s1000: [-194, -285, 387, 570], s1500: [-263, -394, 525, 788], s2000: [-266, -394, 531, 788], s2500: [-269, -395, 537, 790],
+  chb: [-30, -788, 45, 776], chf: [-31, -781, 61, 772], hb500: [-346, -394, 691, 788], hb1000: [-349, -395, 698, 790], hb1500: [-354, -396, 707, 792], hb2000: [-358, -398, 716, 796], hb2500: [-362, -399, 723, 797], hc25: [-89, -101, 178, 202], hc25n: [-89, -101, 178, 202], hc50: [-103, -117, 206, 234], hc50n: [-103, -117, 206, 234], hc125: [-126, -142, 252, 284], hc125n: [-126, -142, 252, 284], hc250: [-150, -168, 300, 336], hc250n: [-150, -168, 300, 336], hs500: [-178, -201, 355, 402], hs500n: [-178, -201, 355, 402], hs1000: [-251, -285, 502, 570], hs1500: [-344, -394, 688, 788], hs2000: [-346, -395, 691, 789], hs2500: [-348, -395, 696, 790],
+  k4: [-339, -288, 676, 659], k6: [-367, -298, 731, 690], k8: [-519, -376, 1034, 901], k10: [-519, -376, 1034, 901], k12: [-519, -376, 1034, 901], k14: [-519, -376, 1034, 901], k16: [-519, -376, 1034, 901], k18: [-455, -332, 906, 791], k20: [-519, -376, 1034, 901], k22: [-473, -340, 943, 814], k24: [-519, -376, 1034, 901], k26: [-489, -347, 974, 834], k28: [-519, -376, 1034, 901], k32: [-519, -376, 1034, 901], k36: [-519, -376, 1034, 901], k40: [-519, -376, 1034, 901], k44: [-519, -376, 1034, 901], k48: [-519, -376, 1034, 901],
+  d10: [-345, -135, 702, 289], d20: [-385, -160, 784, 345], d30: [-413, -177, 842, 385], d40: [-435, -191, 887, 416], d50: [-454, -203, 926, 443], d60: [-471, -213, 960, 467], d70: [-485, -222, 990, 487], d80: [-499, -230, 1018, 506], d90: [-511, -238, 1043, 524], d100: [-522, -245, 1066, 540], d125: [-548, -261, 1119, 577], d150: [-570, -274, 1165, 608], d175: [-590, -286, 1207, 637], d200: [-608, -298, 1244, 664], d225: [-625, -308, 1279, 688], d250: [-640, -317, 1311, 709], d275: [-655, -326, 1341, 730], d300: [-668, -334, 1369, 750], d325: [-681, -342, 1395, 769], d350: [-693, -349, 1421, 786], d375: [-705, -357, 1445, 804], d400: [-716, -363, 1468, 819], d425: [-727, -370, 1491, 835], d450: [-737, -376, 1512, 850], d475: [-747, -382, 1532, 864], d500: [-756, -388, 1552, 879],
+  g5: [-617, -184, 1243, 498], g10: [-623, -190, 1256, 509], g15: [-630, -206, 1270, 530], g20: [-633, -214, 1276, 540], g25: [-640, -228, 1290, 559], g35: [-649, -250, 1308, 587],
+  r0: [-500, -324, 1073, 400], r1: [-500, -324, 1073, 400], ra: [-118, -52, 228, 109], rf: [-608, -12, 1319, 24], rh: [-101, -489, 275, 414], rp: [-61, -39, 95, 95] };
+const GEAR_PX = 4; // piksele obrazu na punkt
 const GEAR_U = 440, GX = [0.7729 * GEAR_U, 0.1505 * GEAR_U]; // punkty na metr; kierunek gryfu na ekranie
 const GEAR_SL = 0.415, GEAR_SR = 0.0252, GEAR_W = 343, GEAR_H = 226; // tuleja: długość, promień; rysunek
 const GEAR_T = { s: { 25: [0.225, 0.027], 20: [0.225, 0.022], 15: [0.225, 0.018], 10: [0.1625, 0.019], 5: [0.114, 0.017] }, // [promień, grubość] w metrach
   b: { 25: [0.225, 0.06], 20: [0.225, 0.053], 15: [0.225, 0.043], 10: [0.225, 0.033], 5: [0.225, 0.026] },
   c: { 2.5: [0.095, 0.017], 1.25: [0.08, 0.013], 0.5: [0.066, 0.008], 0.25: [0.057, 0.006] } };
 const gearKey = (p, bump) => (p < 5 ? 'c' : bump ? 'b' : 's');
+// talerz, którego napis ucina następny, dostaje obraz bez napisu
+const gearBare = (p, next, bump) => (next && !(bump && p >= 5) && (p < 5 || (p === 5 && next > 1)) ? 'n' : '');
 const n2 = (v) => Math.round(v * 100) / 100;
 const gearAt = (x) => `translate(${n2(x * GX[0])} ${n2(x * GX[1])})`;
-const gearImg = (k, ex = '') => { const [x, y, w, h] = GEAR_IMG[k]; return `<image href="${gearUrl(k)}" x="${n2(x / 3)}" y="${n2(y / 3)}" width="${n2(w / 3)}" height="${n2(h / 3)}"${ex}/>`; };
+const gearImg = (k, ex = '') => { const [x, y, w, h] = GEAR_IMG[k]; return `<image decoding="sync" href="${gearUrl(k)}" x="${n2(x / GEAR_PX)}" y="${n2(y / GEAR_PX)}" width="${n2(w / GEAR_PX)}" height="${n2(h / GEAR_PX)}"${ex}/>`; };
 // okrąg w płaszczyźnie talerza (promień w metrach), widziany kamerą obrazów
 const gearCirc = (r, ex = '', dy = 0) => `<circle r="${n2(r * GEAR_U)}" transform="translate(0 ${dy}) matrix(-.6346 .1833 0 -.9714 0 0)"${ex}/>`;
 const gearKept = {}; let g3At = []; // obrazy trzymane w pamięci, żeby talerze nie mrugały przy każdym stuknięciu; ostatni kadr
@@ -1424,7 +1437,7 @@ function gearWarm(re) { // re = które obrazy; gryf i pas rozpakowane od razu, r
 function barbellSvg(plates, keep = 0, label = 'Na każdą stronę', o = {}) {
   gearWarm(/^(bar|clamp|[sbc]\d)/);
   let x = 0.0012;
-  const it = plates.map((p) => { const k = gearKey(p, o.bump), [r, t] = GEAR_T[k][p], m = { p, k: k + Math.round(p * 100), r, x: x + t / 2, f: x + t / 2 + t / 2 }; x += t + 0.0012; return m; });
+  const it = plates.map((p, i) => { const k = gearKey(p, o.bump), [r, t] = GEAR_T[k][p], m = { p, k: k + Math.round(p * 100) + gearBare(p, plates[i + 1], o.bump), r, x: x + t / 2, f: x + t / 2 + t / 2 }; x += t + 0.0012; return m; });
   const R = Math.max(0.0375, ...it.map((m) => m.r)), sl = Math.max(GEAR_SL, x + 0.075), ext = sl - GEAR_SL; // dużo talerzy → dłuższa tuleja
   // kadr: cała tuleja, talerze i kawałek gryfu z lewej; przy małych talerzach bliżej
   const left = Math.max(0.05, ...it.map((m) => m.r * 0.66 + 0.02 - m.x * 0.77)) * GEAR_U + 34, right = sl * GX[0] + 9, up = R * 0.99 * GEAR_U, h = up + Math.max(R * 0.99 * GEAR_U + x * GX[1], sl * GX[1] + 14, it.length ? 90 : 0) + 14;
@@ -1467,7 +1480,7 @@ function kgLine(s, now) {
   return `<p class="plates-kg"><span class="kg-n" data-t="${esc(was)}">${[...was].map((c) => `<span class="rd"><i>${esc(c)}</i></span>`).join('')}</span> kg</p>`;
 }
 // Talerz na stojaku: ten sam obraz co na gryfie; małe trochę powiększone, żeby 0,25 kg nie było kropką.
-const rackPlate3D = (p, bump) => { const k = gearKey(p, bump), n = k + Math.round(p * 100), [, , w, h] = GEAR_IMG[n], s = (h + (598 - h) * 0.42) / 598;
+const rackPlate3D = (p, bump) => { const k = gearKey(p, bump), n = k + Math.round(p * 100), [, , w, h] = GEAR_IMG[n], s = (h + (797 - h) * 0.42) / 797;
   return `<img src="${gearUrl(n)}" alt="" width="${w}" height="${h}" style="height:${n1(42 * s)}px">`; };
 // Kettla, hantel, guma: cały przedmiot z cieniem. Pole zawsze tej samej wysokości, więc siatka pod spodem nie skacze.
 const objMiss = (t, low) => `<div class="obj3d-miss${low ? ' low' : ''}"><p class="center muted">${t}</p></div>`;
@@ -1475,8 +1488,8 @@ let objLast = '';
 function objSvg(kind, list, kg, label, n = 1) {
   const k = kind + (kind === 'd' ? Math.round(kg * 10) : kg), [, , w0, h0] = GEAR_IMG[k], key = k + '/' + n, go = objLast !== key; objLast = key;
   gearWarm(new RegExp(`^${kind}\\d`));
-  const f = (n === 2 ? 0.62 : kind === 'd' ? 0.84 : kind === 'k' ? 0.92 : 1) / 3, w = w0 * f, h = h0 * f, W = 343, H = kind === 'd' ? 184 : 206;
-  const at = (x, y, d) => `<g class="ob${go ? ' go' : ''}" style="--d:${d}ms"><image href="${gearUrl(k)}" x="${n2(x)}" y="${n2(y)}" width="${n2(w)}" height="${n2(h)}"/></g>`;
+  const f = (n === 2 ? 0.62 : kind === 'd' ? 0.84 : kind === 'k' ? 0.92 : 1) / GEAR_PX, w = w0 * f, h = h0 * f, W = 343, H = kind === 'd' ? 184 : 206;
+  const at = (x, y, d) => `<g class="ob${go ? ' go' : ''}" style="--d:${d}ms"><image decoding="sync" href="${gearUrl(k)}" x="${n2(x)}" y="${n2(y)}" width="${n2(w)}" height="${n2(h)}"/></g>`;
   // dwa hantle: drugi za pierwszym, w głębi po prawej
   const dx = w * 0.27, dy = Math.min(h * 0.32, H - h), g = n === 2 ? at((W - w) / 2 + dx, (H - h - dy) / 2, 0) + at((W - w) / 2 - dx, (H - h + dy) / 2, 70) : at((W - w) / 2, (H - h) / 2, 0);
   return `<svg class="plate-fan obj3d" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${g}</svg>`;
@@ -1489,7 +1502,7 @@ let beltPrev = null;
 function beltSvg(plates, keep = 0, bump = false) {
   gearWarm(/^(h|ch|[sbc]\d)/);
   let x = 0;
-  const it = plates.map((p) => { const k = gearKey(p, bump), [r, t] = GEAR_T[k][p], m = { p, k: 'h' + k + Math.round(p * 100), r, x: x + t / 2 + 0.0006, f: x + t + 0.0006 }; x += t + 0.0012; return m; });
+  const it = plates.map((p, i) => { const k = gearKey(p, bump), [r, t] = GEAR_T[k][p], m = { p, k: 'h' + k + Math.round(p * 100) + gearBare(p, plates[i + 1], bump), r, x: x + t / 2 + 0.0006, f: x + t + 0.0006 }; x += t + 0.0012; return m; });
   const T = Math.max(x, 0.012), R = Math.max(0.055, ...it.map((m) => m.r)), up = (R * 1.12 + 0.085) * GEAR_U, down = (R + 0.035) * GEAR_U + T * BX[1], wide = R * 1.76 * GEAR_U + T * BX[0];
   const z = Math.min(1.3, GEAR_H / (up + down), 330 / wide), cam = `translate(${n2(GEAR_W / 2 - (T / 2) * BX[0] * z)}px, ${n2((GEAR_H - (up + down) * z) / 2 + up * z)}px) scale(${n2(z)})`;
   const live = typeof document !== 'undefined' && document.querySelector('#sheet-root .belt3d'), was = live && beltPrev ? beltPrev : { cam, T }; beltPrev = { cam, T };
@@ -1506,7 +1519,7 @@ function beltSvg(plates, keep = 0, bump = false) {
   if (it.length) { // cień łańcucha na przednim talerzu
     const m = it[it.length - 1];
     defs += `<clipPath id="b3-c">${beltCirc(m.r - 0.001)}</clipPath><filter id="b3-dark" x="-200%" width="500%" y="-5%" height="110%"><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0"/><feGaussianBlur stdDeviation="2.4"/></filter>`;
-    g += `<g class="g3-sh${keep < it.length ? ' go' : ''}" style="--d:${(it.length - keep) * 60}ms"><g style="transform:${beltAt(m.f)}" clip-path="url(#b3-c)"><g transform="translate(-5 5)" filter="url(#b3-dark)" opacity=".45">${gearImg('chf')}</g></g></g>`;
+    g += `<g class="g3-sh${keep < it.length ? ' go' : ''}" style="--d:${(it.length - keep) * 60}ms"><g style="transform:${beltAt(m.f)}" clip-path="url(#b3-c)"><g transform="translate(5 5)" filter="url(#b3-dark)" opacity=".45">${gearImg('chf')}</g></g></g>`;
   }
   g += chain('chf', was.T, T);
   const lab = plates.map((p) => fmt(p, 2)).join(', ');
@@ -2006,7 +2019,7 @@ function calendarDay(byDay) {
   const ws = byDay[ui.calD] || [], bd = bdayAge(ui.calD);
   const [y, m, d] = ui.calD.split('-').map(Number);
   let b = `<div class="section-h">${esc(DF.full.format(new Date(y, m - 1, d)))}</div>` + (bd ? `<div class="card cal-bday">${CAKE}<span>Urodziny</span><b>${bd} ${plural(bd, 'rok', 'lata', 'lat')}</b></div>` : '') + foodLine(ui.calD);
-  const opts = ws.length && !schedOn(ui.calD).length ? [] : schedOpts(ui.calD);
+  const opts = ws.length && !schedOn(ui.calD).length && ui.schedD !== ui.calD ? [] : schedOpts(ui.calD); // schedD: dzień właśnie zmieniany, lista nie znika po odznaczeniu
   if (opts.length) b += `<div class="list sched">${opts.map((o) => `<button class="list-row${o.on ? ' on' : ''}" data-a="sched" data-d="${ui.calD}" data-k="${o.k}"${o.id ? ` data-p="${o.p}" data-id="${o.id}"` : ''} role="checkbox" aria-checked="${!!o.on}"><i aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M3 7.4 5.9 10.2 11 4.4"/></svg></i><div class="grow"><div class="t">${esc(o.name)}</div>${o.sub ? `<div class="s">${esc(o.sub)}</div>` : ''}</div></button>`).join('')}</div>`;
   if (!ws.length && opts.length) return b;
   if (!ws.length) return b + `<div class="card muted cal-none">${IC.moon}Bez treningu</div>`; // v2.0.9: stały księżyc (rysowany animacją był często niewidoczny — zostawało samo „z”, Greg: „jakiś błąd”)
@@ -2030,7 +2043,7 @@ const VIEWS = {
     const rows = S.workouts.map((w) => ({ t: w.start, w }));
     for (const x of S.food) if (x.kcal > 0 && !td.has(x.d)) rows.push({ t: dayT(x.d) + 12 * 3600e3, f: x });
     rows.sort((a, c) => c.t - a.t);
-    if (!rows.length) return { title: 'Historia', large: true, body: top + emptyState('history', 'Brak treningów') };
+    if (!rows.length) return { title: 'Historia', large: true, body: top + (schedOpts(ui.calD).length ? calendarDay(byDay) : '') + emptyState('history', 'Brak treningów') };
     let b = top + calendarDay(byDay), month = '';
     const head = S.food.length ? 'Treningi i jedzenie' : 'Wszystkie treningi';
     for (const r of rows) {
@@ -2078,7 +2091,7 @@ const VIEWS = {
   plan(v) {
     const p = planById(v.id);
     if (!p) return { title: 'Plan', body: '<div class="empty">Nie ma takiego planu</div>', backLabel: 'Trening' };
-    const td = planToday(p); // v1.16
+    const set = schedOn(todayISO()).find((x) => x.k === 'day'), td = set ? { d: set.day.d, ok: true } : planToday(p); // v1.16
     let b = `<button class="card name-card" data-a="planRename" data-id="${p.id}" aria-label="Zmień nazwę planu"><span class="plan-name">${esc(p.name || 'Plan')}</span>${IC.pen}</button>`;
     p.days.forEach((d, k) => {
       b += `<div class="day-h"><button class="day-name" data-a="planRename" data-id="${p.id}" data-k="${k}">${esc(dayName(d))}</button>${td.d === d && p.days.length > 1 ? `<span class="badge">${td.ok ? 'Na dziś' : 'Następny'}</span>` : ''}<button class="icon-btn" data-a="planRename" data-id="${p.id}" data-k="${k}" aria-label="Zmień nazwę dnia">${IC.pen}</button><button class="icon-btn" data-a="planDayMenu" data-id="${p.id}" data-k="${k}" aria-label="Opcje dnia">⋯</button></div>`;
@@ -2155,7 +2168,7 @@ const VIEWS = {
     const side = lr ? (ui.metric['meas-' + k] || 'L') : '';
     const key = k + side, arr = measSeries(key);
     let b = '';
-    if (lr) b += `<div class="seg" role="tablist">${[['L', 'Lewa'], ['R', 'Prawa']].map(([s, t]) => `<button class="${s === side ? 'on' : ''}" role="tab" aria-selected="${s === side}" data-a="measSide" data-k="${k}" data-s="${s}">${t}</button>`).join('')}</div>`;
+    if (lr) b += `<div class="seg" role="tablist">${[['L', sideName(k, 'L')], ['R', sideName(k, 'R')]].map(([s, t]) => `<button class="${s === side ? 'on' : ''}" role="tab" aria-selected="${s === side}" data-a="measSide" data-k="${k}" data-s="${s}">${t}</button>`).join('')}</div>`;
     if (!arr.length) b += emptyState('meas', 'Brak pomiarów');
     else {
       b += `<div class="card">${chart(arr.map((x) => ({ t: dayT(x.d), v: x.v })), 'cm', 'Najwięcej', false, null, { neutral: true })}</div>`;
@@ -2301,7 +2314,7 @@ function groupMeasCard(g) {
   if (!(lr ? measSeries(k + 'L').length || measSeries(k + 'R').length : measSeries(k).length)) return '';
   const arr = measSeries(k + side);
   let b = `<div class="section-h">Obwód · ${esc(m[1].toLowerCase())}</div><div class="card">`;
-  if (lr) b += `<div class="seg" role="tablist">${[['L', 'Lewa'], ['R', 'Prawa']].map(([s, t]) => `<button class="${s === side ? 'on' : ''}" role="tab" aria-selected="${s === side}" data-a="measSide" data-k="${k}" data-s="${s}">${t}</button>`).join('')}</div>`;
+  if (lr) b += `<div class="seg" role="tablist">${[['L', sideName(k, 'L')], ['R', sideName(k, 'R')]].map(([s, t]) => `<button class="${s === side ? 'on' : ''}" role="tab" aria-selected="${s === side}" data-a="measSide" data-k="${k}" data-s="${s}">${t}</button>`).join('')}</div>`;
   b += arr.length ? chart(arr.map((x) => ({ t: dayT(x.d), v: x.v })), 'cm', 'Najwięcej', false, null, { neutral: true }) : emptyChart();
   b += `</div><div class="list"><button class="list-row" data-a="openMeas" data-k="${k}"><div class="grow">Wszystkie pomiary</div>${CHEV}</button></div>`;
   return b;
@@ -2347,7 +2360,7 @@ function schedOpts(iso) { // co można zaplanować tego dnia; kolejność stała
   if (iso < todayISO()) return [];
   const on = S.sched.filter((x) => x.d === iso), D = planDays();
   const L = D.map(({ p, d }) => ({ k: 'day', p: p.id, id: d.id, name: dayName(d), sub: dayText(d), on: on.some((x) => x.k === 'day' && x.id === d.id) }));
-  return (D.length ? L : [{ k: 'gym', name: SCHED.gym }]).concat([{ k: 'run', name: SCHED.run }, { k: 'ride', name: SCHED.ride }]).map((x) => (x.k === 'day' ? x : { ...x, sub: null, on: on.some((y) => y.k === x.k) }));
+  return (D.length ? L : []).concat(!D.length || on.some((x) => x.k === 'gym') ? [{ k: 'gym', name: SCHED.gym }] : [], [{ k: 'run', name: SCHED.run }, { k: 'ride', name: SCHED.ride }]).map((x) => (x.k === 'day' ? x : { ...x, sub: null, on: on.some((y) => y.k === x.k) }));
 }
 function schedNext() { // najbliższy zaplanowany dzień po dzisiejszym; bez planów propozycja: jutro
   const today = todayISO(), d = [...new Set(S.sched.filter((x) => x.d > today).map((x) => x.d))].sort().find((x) => schedOn(x).length);
@@ -2404,10 +2417,10 @@ function workoutHome() {
 // v1.12: plany na karcie Trening — nazwa planu otwiera edycję, „Start” uruchamia dzień (od razu tabele serii).
 function plansSection(shown) { // shown = dzień pokazany już na górze jako „na dziś”
   let b = '<div class="section-h">Plany</div>';
-  const rs = S.plans.length ? recoveryStatus() : null;
+  const rs = S.plans.length ? recoveryStatus() : null, set = schedOn(todayISO()).some((x) => x.k === 'day'); // zaplanowany dzień stoi już na górze, więc nic innego nie jest „na dziś”
   for (const p of S.plans) {
     const td = planToday(p, rs); // v1.16: „Na dziś” wg regeneracji; dzień po kolei pokazuje, co jeszcze zmęczone
-    const badge = (d) => (td.d === d && p.days.length > 1 ? ` <span class="badge${td.ok ? '' : ' gray'}">${td.ok ? 'Na dziś' : 'Następny'}</span>` : '');
+    const badge = (d) => (!set && td.d === d && p.days.length > 1 ? ` <span class="badge${td.ok ? '' : ' gray'}">${td.ok ? 'Na dziś' : 'Następny'}</span>` : '');
     const tired = (d) => (td.d === d ? tiredLine(td.tired) : td.seq === d ? tiredLine(td.seqTired) : '');
     b += `<div class="list"><button class="list-row" data-a="openPlan" data-id="${p.id}"><div class="grow"><div class="t">${esc(p.name || 'Plan')}</div></div><div class="v muted">Edytuj</div>${CHEV}</button>`;
     b += p.days.map((d, k) => (d === shown ? '' : swRow('pday', `data-id="${p.id}" data-k="${k}"`, `<div class="list-row"><div class="grow"><div class="t">${esc(dayName(d))}${badge(d)}</div><div class="s">${esc(dayText(d))}</div>${tired(d)}</div>${d.items.length ? `<button class="row-btn" data-a="planStart" data-p="${p.id}" data-d="${d.id}">Start</button>` : ''}</div>`))).join('');
@@ -3354,7 +3367,7 @@ function pickerList() {
   let b = '';
   // v1.12: na starcie treningu — następny dzień z każdego planu (stuknięcie = od razu tabele serii).
   if (sheet.fresh && !q) {
-    const rows = S.plans.map((p) => [p, planToday(p).d]).filter(([, d]) => d && d.items.length) // v1.16: dzień na dziś
+    const set = schedOn(todayISO()).find((x) => x.k === 'day'), rows = S.plans.map((p) => [p, set && set.day.p === p ? set.day.d : planToday(p).d]).filter(([, d]) => d && d.items.length) // v1.16: dzień na dziś
       .map(([p, d]) => `<button class="list-row" data-a="planStart" data-p="${p.id}" data-d="${d.id}"><span class="check-mark" aria-hidden="true"><svg class="ic" viewBox="0 0 16 16"><path d="M5 3.2v9.6L12.6 8z" fill="currentColor" stroke="none"/></svg></span><div class="grow"><div class="t">${esc(dayName(d))}</div><div class="s">${esc(p.name || 'Plan')} · ${esc(dayText(d))}</div></div></button>`);
     if (rows.length) b += `<div class="section-h">Plan</div><div class="list">${rows.join('')}</div>`;
   }
@@ -4545,7 +4558,7 @@ const ACTIONS = {
   saveBroken,
   closeSheet,
   swDel(d, el) { const sw = el.closest('.sw'); if (sw) swDelete(sw); }, // v2.0.2
-  calDay(d) { ui.calD = d.d; render(); },
+  calDay(d) { ui.calD = d.d; ui.schedD = null; render(); },
   calNav(d) { const m = new Date(ui.calM), nx = new Date(m.getFullYear(), m.getMonth() + Number(d.v), 1); if (nx.getFullYear() > CAL_END_Y) return; ui.calM = nx.getTime(); render(); pulse($('.cal-grid'), Number(d.v) > 0 ? 'from-r' : 'from-l'); },
   calToday() { ui.calM = null; ui.calD = null; render(); },
   act(d) { const a = sheet.acts[+d.k]; closeSheet(); a.run(); },
@@ -4713,10 +4726,10 @@ const ACTIONS = {
     toast(`Zamieniono na: ${exById(d.id).name}`, { a: 'undo', label: 'Cofnij' });
   },
   sched(d) {
-    const same = (x) => x.d === d.d && x.k === d.k && (d.k !== 'day' || x.id === d.id), had = S.sched.some(same);
+    const same = (x) => x.d === d.d && x.k === d.k && (d.k !== 'day' || x.id === d.id), had = S.sched.some(same); ui.schedD = d.d;
     S.sched = cleanSched(had ? S.sched.filter((x) => !same(x)) : S.sched.concat({ d: d.d, k: d.k, p: d.p, id: d.id })); save(); render();
   },
-  schedGo(d) { const [y, m] = d.d.split('-').map(Number); ui.calM = new Date(y, m - 1, 1).getTime(); ui.calD = d.d; ACTIONS.tab({ tab: 'history' }); },
+  schedGo(d) { leaveEdit(nav.stacks.history, () => { const [y, m] = d.d.split('-').map(Number); ui.calM = new Date(y, m - 1, 1).getTime(); ui.calD = d.d; nav.stacks.history = []; goTab('history', true); }); }, // zawsze kalendarz od góry, nie ostatnio otwarty trening
   lightOn() { S.light = { from: todayISO(), to: isoAdd(todayISO(), LIGHT_DAYS - 1) }; save(); render(); },
   lightOff() { const y = isoAdd(todayISO(), -1); lightSet(S.light && S.light.from <= y ? { from: S.light.from, to: y } : null, 'Lżejszy tydzień zakończony'); },
   lightLater() { lightSet({ off: todayISO() }, 'Propozycja odłożona'); },
@@ -5769,7 +5782,7 @@ function prefill(w) {
     progressHint(it, w);
     const t = hintT && { ...hintT };
     if (!t) continue;
-    for (const s of it.sets) { let c = 0; for (const k of ['w', 'r', 't', 'd']) if (t[k] != null && s[k] == null) { s[k] = t[k]; c = 1; } if (c) s.auto = 1; }
+    for (const s of it.sets) { if (['w', 'r', 't', 'd'].some((k) => s[k] != null)) continue; let c = 0; for (const k of ['w', 'r', 't', 'd']) if (t[k] != null) { s[k] = t[k]; c = 1; } if (c) s.auto = 1; } // tylko całkiem puste: wyczyszczone „+kg” znaczy samą masę ciała
   }
   return w;
 }

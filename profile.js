@@ -8,7 +8,7 @@ const PER = [['week', 'Tydzień'], ['month', 'Miesiąc'], ['year', 'Rok'], ['all
 const DAY = 864e5;
 const MONTH_L = ['S', 'L', 'M', 'K', 'M', 'C', 'L', 'S', 'W', 'P', 'L', 'G'];
 const MONTH_N = new Intl.DateTimeFormat('pl-PL', { month: 'short' });
-const pp = () => (ui.pp || (ui.pp = { per: 'year', y: new Date().getFullYear(), off: 0 }));
+const pp = () => (ui.pp || (ui.pp = { per: 'month', y: new Date().getFullYear(), off: 0 }));
 
 // ---------- Okres ----------
 // a..b = okres; prev = ten sam kawałek poprzedniego okresu (bieżący okres porównuję „do tego samego dnia”);
@@ -80,7 +80,7 @@ function strengthAt(t) { // siła ogólna (suma szac. 1RM trzech bojów) na dzie
 function delta(cur, prev, unit = '%') {
   if (prev == null) return '';
   if (unit === 'abs') { const d = cur - prev; return Math.abs(d) < 0.5 ? '' : `<span class="dl ${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : '−'}${fmt(Math.abs(d), 0)}</span>`; }
-  if (!prev) return cur ? '<span class="dl up">nowość</span>' : '';
+  if (!prev) return ''; // bez dopisku „nowość”: nie ma z czym porównać (Greg, 2026-12-27)
   const p = Math.round(((cur - prev) / prev) * 100);
   if (!p) return '<span class="dl">= </span>';
   return `<span class="dl ${p > 0 ? 'up' : 'dn'}">${p > 0 ? '▲' : '▼'} ${Math.abs(p)}%</span>`;
@@ -382,7 +382,7 @@ function hm(ms) { const m = Math.round(ms / 60e3); return m >= 60 ? `${Math.floo
 function statCards(R) {
   const cur = pStats(R.a, R.cut), prev = R.prevA != null ? pStats(R.prevA, R.prevB) : null, vs = prev ? ` vs ${R.prevLabel}` : '';
   let b = '';
-  b += statCard('n', 'Treningi', R, fmt(cur.n, 0), '', prev ? delta(cur.n, prev.n) + `<span class="vs">${vs}</span>` : '', cur.n ? `${cur.sets} ${plural(cur.sets, 'seria', 'serie', 'serii')}` : '', miniBars(pSeries(R, 'n'), C_CHART), false, isBest(R, 'n', cur.n));
+  b += statCard('n', 'Treningi', R, fmt(cur.n, 0), '', prev && prev.n ? delta(cur.n, prev.n) + `<span class="vs">${vs}</span>` : '', cur.n ? `${cur.sets} ${plural(cur.sets, 'seria', 'serie', 'serii')}` : '', miniBars(pSeries(R, 'n'), C_CHART), false, isBest(R, 'n', cur.n));
   b += statCard('vol', 'Objętość', R, fmt(cur.vol / 1000, cur.vol < 10000 ? 1 : 0), 't', prev ? delta(cur.vol, prev.vol) : '', cur.n ? `${fmt(cur.vol / 1000 / cur.n, 1)} t na trening` : '', miniArea(pSeries(R, 'vol'), C_CHART, true), false, isBest(R, 'vol', cur.vol));
   const s1 = strengthAt(R.cut), s0 = R.per === 'all' ? null : strengthAt(R.a);
   if (s1 != null) {

@@ -1,5 +1,5 @@
 // Siłka — mapa ciała i szacowanie regeneracji partii mięśni.
-// Znacznik wgrania: 3.0.0-35 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-37 (sprawdza go sw.js).
 // Model (szacunek, nie diagnoza): każda seria robocza daje „obciążenie” partii — więcej, gdy ciężar jest bliżej
 // Twojego rekordu (szac. 1RM); ćwiczenia wielostawowe liczą się mocniej niż izolowane; mięśnie pomocnicze dostają
 // część obciążenia. Czas regeneracji = czas bazowy partii × mnożnik zależny od obciążenia (z niedoregenerowaniem
@@ -60,6 +60,12 @@ function workoutMuscles(w) {
   const L = Object.entries(workoutLoads(w, {})).filter((x) => x[1] > 0), mx = Math.max(...L.map((x) => x[1]), 0.001);
   return L.map(([g, v]) => ({ g, f: v / mx })).filter((x) => x.f > 0.12).sort((a, b) => b.f - a.f);
 }
+// Mięśnie na miniaturze i w podpisie treningu: najpierw partie z tytułu (grupy ćwiczeń), potem najmocniej pracujące; inaczej tytuł mówił „Przód uda”, a obrazek pokazywał plecy.
+function shownMuscles(w) {
+  const all = workoutMuscles(w), own = [...new Set(w.items.map((it) => exById(it.exId).group))].slice(0, w.plan && w.plan.name ? 2 : 3);
+  const first = own.map((g) => all.find((x) => x.g === g && x.f >= 0.4)).filter(Boolean);
+  return [...first, ...all.filter((x) => !first.includes(x))];
+}
 // 2.8.0: karta z sylwetką — limonka = pracujące mięśnie (3.0.0: także przy treningu; czerwień i pomarańcz tylko na karcie Ciało); obraz dokłada musFill() po narysowaniu ekranu.
 function musCard(parts, style) {
   if (!parts.length) return '';
@@ -85,7 +91,7 @@ let btEye = null, btBusy = false;
 const btHtml = (cls, d) => (typeof Body3D !== 'undefined' && Body3D.ok() ? `<span class="bt ${cls}" aria-hidden="true" ${d}></span>` : '');
 function btParts(el) {
   if (el.dataset.g) return [{ g: el.dataset.g, f: 1 }];
-  const w = S.workouts.find((x) => x.id === el.dataset.w), all = w ? workoutMuscles(w) : [], main = all.filter((x) => x.f >= 0.4);
+  const w = S.workouts.find((x) => x.id === el.dataset.w), all = w ? shownMuscles(w) : [], main = all.filter((x) => x.f >= 0.4);
   return (main.length ? main : all).slice(0, 4).map((x) => ({ g: x.g, f: Math.round(x.f * 4) / 4 }));
 }
 function btPump() {
@@ -272,7 +278,7 @@ function bodyMap(rs) {
 // zostaje — ostatni element ekranu kończy się 12 px nad paskiem kart, a strona się nie przewija (klasa `no-scroll`).
 // Gdy nawet przy najmniejszej sylwetce się nie mieści (bardzo mały ekran) — zwykłe przewijanie. Wymiary z offsetTop
 // (bez przesunięć animacji wejścia) i drugi pomiar po 700 ms (pasek kart na iPhonie dochodzi po chwili). Bez vh.
-const BODY_SLOT_BASE = 380, BODY_SLOT_MIN = 230, BODY_SLOT_MAX = 640;
+const BODY_SLOT_BASE = 380, BODY_SLOT_MIN = 230, BODY_SLOT_MAX = 700;
 function fitBodySlot(again) {
   const slot = $('#b3-slot'), main = $('#main'), bar = $('#tabbar'), last = main && main.lastElementChild;
   if (!slot || !last || !bar) return;
@@ -311,7 +317,7 @@ function b3Under(meas) {
     const last = S.meas[S.meas.length - 1];
     return `<div class="b3-info b3-when" aria-live="polite"><span class="b3-hint">${last ? `Pomiar · ${esc(DF.dayY.format(dayT(last.d)))}` : 'Brak pomiarów'}</span></div>`;
   }
-  return `<div id="b3-info" class="b3-info" aria-live="polite"></div>`; // BUILD 33 (Greg): stuknięta partia w miejscu suwaka, bez pustego pasa
+  return `<div id="b3-info" class="b3-info" aria-live="polite"></div>`; // stuknięta partia pod stopami, na dole sceny
 }
 function bodyCardTop(meas) {
   return `<div class="b3-top"><div class="b3-mode${meas ? ' r' : ''}" role="tablist" aria-label="Widok sylwetki"><i class="b3-pill" aria-hidden="true"></i>
@@ -322,8 +328,8 @@ function bodyCardTop(meas) {
 function body3dCard(rs) {
   const meas = ui.bodyMode === 'meas';
   const sr = Object.keys(RECOVERY_H).map((g) => `<button data-a="group" data-g="${esc(g)}">${esc(g)}: ${ST[rs[g].st].label}</button>`).join('');
-  return `<div class="card b3-card${meas ? ' meas' : ''}">${bodyCardTop(meas)}<div id="b3-slot" class="b3-slot" aria-hidden="true"></div>
-    <div class="b3-ctl"><div class="b3-turn" role="slider" tabindex="0" aria-label="Obrót sylwetki" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><div class="b3-under">${b3Under(meas)}</div></div>${bodyStats()}<div class="sr-only">${sr}</div></div>`;
+  return `<div class="card b3-card${meas ? ' meas' : ''}">${bodyCardTop(meas)}<div class="b3-turn sr-only" role="slider" tabindex="0" aria-label="Obrót sylwetki" aria-valuemin="0" aria-valuemax="100"></div><div id="b3-slot" class="b3-slot" aria-hidden="true"></div>
+    <div class="b3-under">${b3Under(meas)}</div>${bodyStats()}<div class="sr-only">${sr}</div></div>`;
 }
 // Waga: ostatni pomiar, zmiana w ostatnich 30 dniach i mały wykres. Jedzenie: dziś (albo ostatni dzień) z limitami z Fitatu.
 function weightTrend() {
