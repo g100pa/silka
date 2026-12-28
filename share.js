@@ -1,4 +1,4 @@
-// Znacznik wgrania: 3.0.0-17 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-41 (sprawdza go sw.js).
 // Siłka 2.7.0 — karty jako obrazek do udostępnienia (Greg, ankieta 2026-12-19/20): trening i podsumowanie miesiąca / roku.
 // Rysowane na płótnie 1080×1350 (format 4:5 — Wiadomości, Instagram), bez bibliotek. Obraz powstaje od razu w obsłudze
 // stuknięcia (toDataURL, bez await), bo iPhone pozwala otworzyć arkusz udostępniania tylko zaraz po dotknięciu.
@@ -98,7 +98,7 @@ function itemBest(it) {
     if (t === 'wr' ? (s.w || 0) > (b.w || 0) || ((s.w || 0) === (b.w || 0) && s.r > b.r) : RUNLIKE[t] ? (s.d || 0) > (b.d || 0) : (s.r || s.t || s.d || 0) > (b.r || b.t || b.d || 0)) b = s;
   }
   const txt = t === 'wr' || (t === 'bw' && b.w) ? setLong(b, t) : setShort(b, t);
-  return [e.name, ok.length > 1 ? `${ok.length} ${plural(ok.length, 'seria', 'serie', 'serii')} · ${txt}` : txt, false];
+  return [e.name, ok.length > 1 ? `${noSets(e) ? partsN(ok.length) : setsN(ok.length)} · ${txt}` : txt, false];
 }
 function workoutCard(w) {
   const { c, g } = shCanvas(), st = wStats(w), prs = (w.prs || []).length, d = wDur(w);
@@ -108,10 +108,10 @@ function workoutCard(w) {
   g.fillText(`${DF.time.format(w.start)}–${DF.time.format(w.end)}`, SH.pad, y + 56);
   y = shTiles(g, y + 96, [
     ['Czas', d ? hm(d) : '—'],
-    ['Serie robocze', fmt(st.sets, 0)],
+    st.sets ? ['Serie robocze', fmt(st.sets, 0)] : ['Rekordy', fmt(prs, 0), prs ? SH.gold : null],
     st.vol ? ['Objętość', kgT(st.vol)] : st.km ? ['Dystans', `${fmt(st.km, 2)} km`] : ['Ćwiczenia', fmt(w.items.length, 0)],
-    ['Rekordy', fmt(prs, 0), prs ? SH.gold : null],
-  ]);
+    burnText(w) && (!prs || !st.sets) ? ['Spalone', burnText(w)] : st.sets ? ['Rekordy', fmt(prs, 0), prs ? SH.gold : null] : null,
+  ].filter(Boolean));
   const prEx = new Set((w.prs || []).map((p) => p.exId));
   const rows = w.items.map((it) => { const r = itemBest(it); if (r) r[2] = prEx.has(it.exId); return r; }).filter(Boolean);
   const fit = 6, more = rows.length > fit ? `+ ${rows.length - fit} ${plural(rows.length - fit, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}` : '';
@@ -138,8 +138,8 @@ function periodCard(R) {
   ]);
   // Najczęstsze ćwiczenia okresu (serie robocze)
   const m = new Map();
-  for (const w of ws) for (const it of w.items) { const t = itemType(it), n = it.sets.filter((s) => !s.warm && setValid(s, t)).length; if (n) m.set(it.exId, (m.get(it.exId) || 0) + n); }
-  const rows = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, n]) => [exById(id).name, `${n} ${plural(n, 'seria', 'serie', 'serii')}`, false]);
+  for (const w of ws) for (const it of w.items) { const t = itemType(it), n = it.sets.filter((s) => !s.warm && setValid(s, t)).length; if (n) m.set(it.exId, (m.get(it.exId) || 0) + (noSets(exById(it.exId)) ? 1 : n)); }
+  const rows = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, n]) => [exById(id).name, noSets(exById(id)) ? timesN(n) : setsN(n), false]);
   if (rows.length) shRows(g, y + 40, 'Najczęstsze ćwiczenia', rows, '');
   return c;
 }

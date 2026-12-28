@@ -1,6 +1,6 @@
 // Siłka 2.7.0 — Profil jako statystyki (wybór Grega 2026-12-19, makieta „do budowy”, wersja 2 „Karty”):
 // okres (Tydzień / Miesiąc / Rok / Wszystko) + lata przyciskami, kamienie milowe do przesuwania, karty statystyk
-// Znacznik wgrania: 3.0.0-35 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-41 (sprawdza go sw.js).
 // z porównaniem do poprzedniego okresu, rok w kratkach, ciekawostki i porównanie lat. Ustawienia pod zębatką.
 'use strict';
 
@@ -113,18 +113,19 @@ function miniArea(vals, col, cum = false) {
 const MS_LIFT = { M: { sq: [80, 120, 150, 175, 200], bp: [60, 80, 100, 120, 140], dl: [110, 150, 180, 205, 230], pull: [5, 10, 15, 20, 25] },
   F: { sq: [45, 65, 80, 95, 110], bp: [25, 35, 42.5, 52.5, 62.5], dl: [65, 85, 100, 115, 130], pull: [3, 5, 8, 10, 12] } };
 // Treningi i objętość: najwyższy stopień w ok. 8 lat przy 2 treningach w tygodniu (Greg, 2026-12-23).
-const MS_N = [1, 10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 800];
+const MS_N = [1, 10, 25, 50, 100, 150, 200, 300, 400];
 const MS_T = [1, 5, 10, 25, 50, 100, 250, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000];
 const MS_RUN = [5, 10, 15, 21.0975, 42.195]; // jeden bieg: półmaraton = platyna, maraton = diament (Greg, 2026-12-22)
-const MS_FOOD = [7, 30, 90, 180, 365, 730]; // dni z zapisanym jedzeniem, bez wymogu ciągłości (Greg, 2026-12-22)
+const MS_FOOD = [7, 30, 90, 180, 365]; // dni z zapisanym jedzeniem, bez wymogu ciągłości (Greg, 2026-12-22)
 const MS_FOOD_MIN = 800; // kcal: mniej = dzień zapisany tylko w części, nie liczy się
 const MS_KM = [10, 25, 50, 100, 250, 500, 1000, 2000];
-const MS_RIDE = [20, 40, 60, 100, 150, 200]; // rower: jedna jazda (3.0.0 BUILD 25, prośba Grega)
-const MS_RKM = [50, 100, 250, 500, 1000, 2500, 5000, 10000]; // rower łącznie
-const MS_WEEKS = [4, 8, 12, 26, 52, 104];
+const MS_RIDE = [20, 40, 60, 100, 150]; // rower: jedna jazda (3.0.0 BUILD 25, prośba Grega)
+const MS_RKM = [50, 100, 250, 500, 1000, 2500, 5000]; // rower łącznie
+const MS_WEEKS = [4, 8, 12, 26, 52];
 // Rzadkość = materiał talerza (medal.js). W Sile każdy stopień to osobna ranga, w reszcie: [od którego srebro, złoto, platyna, diament].
 const MS_TIER = ['Brąz', 'Srebro', 'Złoto', 'Platyna', 'Diament'];
-const MS_CUT = { n: [100, 250, 500, 800], weeks: [12, 26, 52, 104], food: [90, 180, 365, 730], t: [100, 750, 2000, 4000], run: [10, 15, 21, 42], km: [100, 500, 1000, 2000], ride: [60, 100, 150, 200], rkm: [500, 2500, 5000, 10000] };
+// Greg, 2026-12-28: niżej wszystko poza objętością i biegiem (cel: półmaraton i dalej).
+const MS_CUT = { n: [50, 100, 200, 400], weeks: [8, 12, 26, 52], food: [30, 90, 180, 365], t: [100, 750, 2000, 4000], run: [10, 15, 21, 42], km: [100, 500, 1000, 2000], ride: [40, 60, 100, 150], rkm: [250, 1000, 2500, 5000] };
 const msCut = (k) => MS_CUT[k] || MS_LIFT[strSex()][k].slice(1);
 const msTier = (k, x) => msCut(k).filter((c) => x >= c).length;
 // Opisy rzeczowe, bez porównań do przedmiotów (Greg, 2026-12-20: „profesjonalnie, nie na śmieszno”).
@@ -144,7 +145,7 @@ const MS_DEFS = Object.fromEntries(['M', 'F'].map((s) => [s, MS_DEF.map((d) => d
 const MS_MAX = { sq: 500, bp: 360, dl: 510 }, MS_CONF = 0.9; // kg: tuż ponad rekordami świata bez sprzętu
 function msOk(w) {
   const min = Math.max(0, ((w.end || 0) - w.start) / 60e3); let reps = 0;
-  if (!wStats(w).sets) return false;
+  if (!wStats(w).n) return false;
   for (const it of w.items) {
     const type = itemType(it), L = strLift(it.exId), top = type === 'swim' ? 2.4 : type === 'ride' ? 16 : 7.6; // m/s, tuż ponad rekordami świata
     for (const x of it.sets) {
@@ -325,7 +326,7 @@ function heatCard(R) {
   let a = R.per === 'all' ? now - 364 * DAY : R.a, b = R.per === 'all' ? now : R.cut;
   if (R.per === 'week') return '';
   const start = mondayOf(a), sets = new Map();
-  for (const w of inR(start, Math.max(b, R.b))) { const k = isoOf(w.start); sets.set(k, (sets.get(k) || 0) + wStats(w).sets); }
+  for (const w of inR(start, Math.max(b, R.b))) { const k = isoOf(w.start); sets.set(k, (sets.get(k) || 0) + wStats(w).n); }
   const vals = [...sets.values()].sort((x, y) => x - y), q = (f) => vals[Math.floor((vals.length - 1) * f)] || 0;
   const lv = (v) => (!v ? 0 : v <= q(0.33) ? 1 : v <= q(0.7) ? 2 : 3);
   const end = R.per === 'all' ? now : R.b, cols = Math.ceil((end - start) / (7 * DAY));
@@ -382,7 +383,7 @@ function hm(ms) { const m = Math.round(ms / 60e3); return m >= 60 ? `${Math.floo
 function statCards(R) {
   const cur = pStats(R.a, R.cut), prev = R.prevA != null ? pStats(R.prevA, R.prevB) : null, vs = prev ? ` vs ${R.prevLabel}` : '';
   let b = '';
-  b += statCard('n', 'Treningi', R, fmt(cur.n, 0), '', prev && prev.n ? delta(cur.n, prev.n) + `<span class="vs">${vs}</span>` : '', cur.n ? `${cur.sets} ${plural(cur.sets, 'seria', 'serie', 'serii')}` : '', miniBars(pSeries(R, 'n'), C_CHART), false, isBest(R, 'n', cur.n));
+  b += statCard('n', 'Treningi', R, fmt(cur.n, 0), '', prev && prev.n ? delta(cur.n, prev.n) + `<span class="vs">${vs}</span>` : '', cur.sets ? setsN(cur.sets) : '', miniBars(pSeries(R, 'n'), C_CHART), false, isBest(R, 'n', cur.n));
   b += statCard('vol', 'Objętość', R, fmt(cur.vol / 1000, cur.vol < 10000 ? 1 : 0), 't', prev ? delta(cur.vol, prev.vol) : '', cur.n ? `${fmt(cur.vol / 1000 / cur.n, 1)} t na trening` : '', miniArea(pSeries(R, 'vol'), C_CHART, true), false, isBest(R, 'vol', cur.vol));
   const s1 = strengthAt(R.cut), s0 = R.per === 'all' ? null : strengthAt(R.a);
   if (s1 != null) {
@@ -396,7 +397,7 @@ function statCards(R) {
     b += `<button class="card pcard parts" data-a="openPstat" data-k="parts"><div class="pc-h"><span class="pc-t">${STAT_IC.parts}Partie</span><span class="pc-p">serie${CHEV}</span></div>${rows.map((r) => `<div class="pt-row"><span>${esc(r.g)}</span><i style="--p:${(r.v / mx).toFixed(3)}"></i><b class="num">${r.v}</b></div>`).join('')}</button>`;
   }
   if (cur.ms) b += statCard('h', 'Czas', R, fmt(cur.ms / 3600e3, cur.ms < 36e6 ? 1 : 0), 'h', prev ? delta(cur.ms, prev.ms) : '', cur.n ? `średnio ${hm(cur.ms / cur.n)}` : '', miniArea(pSeries(R, 'h'), C_CHART, true));
-  if (cur.km || (prev && prev.km)) b += statCard('km', 'Kardio', R, fmt(cur.km, cur.km < 100 ? 1 : 0), 'km', prev ? delta(cur.km, prev.km) : '', cur.runKm ? `śr. ${fmtPace(cur.runS / cur.runKm)}` : '', miniArea(pSeries(R, 'km'), C_CHART, true));
+  if (cur.km || (prev && prev.km)) b += statCard('km', 'Bieg', R, fmt(cur.km, cur.km < 100 ? 1 : 0), 'km', prev ? delta(cur.km, prev.km) : '', cur.runKm ? `śr. ${fmtPace(cur.runS / cur.runKm)}` : '', miniArea(pSeries(R, 'km'), C_CHART, true));
   return b;
 }
 
@@ -429,7 +430,7 @@ VIEWS.me = () => {
 // ---------- Szczegóły karty: duży wykres podokresów + lista ----------
 const PSTAT = {
   n: ['Treningi', '', (s) => s.n, 0], vol: ['Objętość', 't', (s) => s.vol / 1000, 1], prs: ['Rekordy', '', (s) => s.prs, 0],
-  h: ['Czas', 'h', (s) => s.ms / 3600e3, 1], km: ['Kardio', 'km', (s) => s.km, 1], days: ['Aktywność', 'dni', (s) => s.days.size, 0],
+  h: ['Czas', 'h', (s) => s.ms / 3600e3, 1], km: ['Bieg', 'km', (s) => s.km, 1], days: ['Aktywność', 'dni', (s) => s.days.size, 0],
 };
 function bigBars(R, f, col) {
   const vals = R.sub.map((x) => (x.a > Date.now() ? null : f(pStats(x.a, x.b)))), W = 340, H = 150, T = 18, B = 20, n = vals.length;

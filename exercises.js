@@ -1,4 +1,4 @@
-// Znacznik wgrania: 3.0.0-25 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-41 (sprawdza go sw.js).
 // Siłka — wbudowana lista ćwiczeń.
 // Rodzaje (type): wr = ciężar × powtórzenia, bw = masa ciała (+ dociążenie / − asysta),
 // time = czas, dist = dystans, run = bieg (dystans + czas, tempo liczone; v1.8).
@@ -130,6 +130,10 @@ window.GG_EXERCISES = [
   ['leg-raise', 'Unoszenie nóg leżąc', 'Brzuch', 'bw'],
   ['stairs', 'Schody', 'Kardio', 'floors'], // 3.0.0 BUILD 25 (prośba Grega)
   ['elliptical', 'Orbitrek', 'Kardio', 'time'],
+  // BUILD 40 (prośba Grega): gry zespołowe — sam czas, obok spalone kcal (kcalBurn w body.js)
+  ['football', 'Piłka nożna', 'Kardio', 'time'],
+  ['volleyball', 'Siatkówka', 'Kardio', 'time'],
+  ['basketball', 'Koszykówka', 'Kardio', 'time'],
   // v1.12.5: ćwiczenia jednostronne (prośba Grega) — ciężar i powtórzenia na jedną stronę
   ['single-arm-straight-arm-pulldown', 'Narciarz jednorącz', 'Najszersze', 'wr'],
   ['single-arm-pulldown', 'Ściąganie wyciągu górnego jednorącz', 'Najszersze', 'wr'],
@@ -253,6 +257,9 @@ window.GG_ALIASES = {
   'leg-raise': ['nogi leżąc'],
   'stairs': ['wchodzenie po schodach', 'maszyna schodowa', 'stairmaster', 'stepper'],
   'elliptical': ['orbitrek', 'eliptyczny'],
+  'football': ['piłka', 'mecz', 'orlik', 'halówka', 'futsal', 'gra w piłkę', 'soccer'],
+  'volleyball': ['siatka', 'siatkówka plażowa', 'plażówka', 'volleyball'],
+  'basketball': ['kosz', 'koszykówka 3x3', 'streetball', 'basketball'],
   'straight-arm-pulldown': ['narciarz', 'narciarz na wyciągu', 'ściąganie prostymi rękami'],
   'single-arm-straight-arm-pulldown': ['narciarz jednorącz', 'narciarz jedną ręką'],
   'concentration-curl': ['koncentryczne', 'biceps jednorącz'],
@@ -380,6 +387,9 @@ window.GG_SECONDARY = {
   'smith-lunge': { 'Pośladki': 0.6, Przywodziciele: 0.3 },
   'stairs': { 'Przód uda': 1, 'Pośladki': 0.8, 'Łydki': 0.6, 'Tył uda': 0.4 },
   'elliptical': { 'Przód uda': 0.7, 'Pośladki': 0.5, 'Łydki': 0.3, 'Najszersze': 0.2 },
+  'football': { 'Przód uda': 1, 'Łydki': 0.8, 'Tył uda': 0.7, Przywodziciele: 0.5, 'Pośladki': 0.5 },
+  'volleyball': { 'Przód uda': 0.8, 'Łydki': 0.8, 'Przód barków': 0.5, 'Pośladki': 0.4, 'Bok i tył barków': 0.3 },
+  'basketball': { 'Przód uda': 1, 'Łydki': 0.9, 'Pośladki': 0.5, 'Tył uda': 0.4, 'Przód barków': 0.3 },
   'single-arm-pulldown': { Biceps: 0.4 },
   'single-arm-cable-row': { 'Kaptury i środek pleców': 0.5, Biceps: 0.4 },
   'single-arm-db-bench': { Triceps: 0.4, 'Przód barków': 0.4 },
@@ -414,4 +424,5 @@ window.GG_SECONDARY = {
 for (const e of window.GG_EXERCISES) {
   if (window.GG_ALIASES[e.id]) e.alias = window.GG_ALIASES[e.id];
   if (window.GG_SECONDARY[e.id]) e.sec = window.GG_SECONDARY[e.id];
+  if (e.id === 'football' || e.id === 'volleyball' || e.id === 'basketball') e.sport = 1; // jedna gra = jeden wpis: sam czas
 }

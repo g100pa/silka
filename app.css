@@ -1,6 +1,6 @@
 /* Siłka (dawniej GREG Gym) — wygląd według Apple HIG (ściąga: _system/design-hig.md). Zawsze ciemny motyw — wybór Grega.
    v2.0: znak pierścienia (limonka → zieleń), zaokrąglone cyfry, ruch wg zasad Emila Kowalskiego (skille D-022).
-   Znacznik wgrania: 3.0.0-37 (sprawdza go sw.js). */
+   Znacznik wgrania: 3.0.0-41 (sprawdza go sw.js). */
 :root {
   color-scheme: dark;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
@@ -172,7 +172,8 @@ h1, h2, h3, p { margin: 0; }
 .sin { width: 100%; height: 36px; border: 0; border-radius: 8px; background: var(--fill); text-align: center; font-size: 17px; font-weight: 600; outline: none; padding: 0 4px; font-variant-numeric: tabular-nums; }
 .sin:focus { box-shadow: 0 0 0 2px var(--accent) inset; }
 .sin::placeholder { color: var(--label-3); font-weight: 400; }
-.srow.done .sin { background: transparent; }
+.srow.done .sin, .sin.kcs { background: transparent; }
+.sin.kcs { display: flex; align-items: center; justify-content: center; color: var(--label-2); }
 .check { position: relative; height: 34px; border-radius: 8px; background: var(--fill); color: var(--label-2); font-weight: 700; font-size: 17px; }
 .srow.done .check { background: var(--green); color: #000; }
 .add-set { width: 100%; min-height: 40px; color: var(--accent); font-weight: 600; font-size: 15px; margin-top: 4px; }
@@ -230,7 +231,7 @@ h1, h2, h3, p { margin: 0; }
 .overlay.closing { animation: fade-out .2s var(--ease-out) forwards; pointer-events: none; }
 .overlay.closing .sheet { animation: down .22s var(--ease-drawer) forwards; }
 /* v1.7: arkusz nigdy nie wchodzi pod pasek stanu (tam iPhone nie przyjmuje dotknięć) */
-.sheet { width: 100%; max-width: 640px; max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg-elevated); border-radius: 14px 14px 0 0; padding: 8px 16px calc(16px + var(--safe-bottom)); animation: up .36s var(--ease-drawer); overscroll-behavior: contain; }
+.sheet { width: 100%; max-width: 640px; max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg-elevated); border-radius: 36px 36px 0 0; padding: 8px 16px calc(16px + var(--safe-bottom)); animation: up .36s var(--ease-drawer); overscroll-behavior: contain; }
 .overlay.wa, .overlay.wa > .sheet, .overlay.wa.closing, .overlay.wa.closing > .sheet { animation: none; } /* BUILD 25: okno, cień i strona pod spodem na jednej sprężynie (app.js → sheetMove) */
 .overlay.ghost, #sheet-root .overlay.pop.ghost { background: none; pointer-events: none; }
 .overlay.still, .overlay.still * { animation: none !important; } /* przerysowanie otwartego okna — bez ponownego wjazdu */
@@ -243,7 +244,7 @@ h1, h2, h3, p { margin: 0; }
 .sheet .search { background: var(--fill); }
 .sheet .field input, .sheet .field select { background: var(--fill); }
 .actions { background: transparent; padding: 0 8px calc(8px + var(--safe-bottom)); }
-.actions .grp { background: rgba(44, 44, 46, .96); border-radius: 14px; overflow: hidden; margin-bottom: 8px; }
+.actions .grp { background: rgba(44, 44, 46, .96); border-radius: var(--radius); overflow: hidden; margin-bottom: 8px; }
 .actions .grp .ttl { font-size: 13px; color: var(--label-2); text-align: center; padding: 14px 16px; border-bottom: .5px solid var(--separator); }
 .actions .grp button { display: block; width: 100%; min-height: 57px; font-size: 20px; color: var(--accent); transition: background-color 200ms var(--ease-out); }
 .actions .grp button:active { background: rgba(255, 255, 255, .12); transition-duration: 0s; }
@@ -399,6 +400,7 @@ a.sc-get { color: inherit; text-decoration: none; -webkit-touch-callout: none; }
 .ex-hint { display: flex; gap: 6px; font-size: 14px; line-height: 1.35; color: var(--label-2); margin: 0 0 6px; }
 /* v1.8 bieg: szersza kolumna czasu (1:05:00), tempo pod serią */
 .sets.run .srow { grid-template-columns: 34px 1fr 62px 80px 48px; }
+.sets.one .srow { grid-template-columns: 1fr 62px 80px 48px; } .sets.one .srow > :first-child { display: none; } .sets.one .srow.is-pr .prev::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; border-radius: 50%; background: #FFD60A; } .sets.one .srow.head span:nth-child(2) { padding-left: 4px; } .sets.one .prev { padding-left: 4px; } /* BUILD 40: gra, bieg, rower: jeden wynik, bez numeru serii */
 .sets.run .sin { padding: 0 1px; } /* 2.4.0: „21,097” mieści się w polu km */
 .sets.run .prev { white-space: normal; font-size: 13px; line-height: 1.2; } /* dystans nad czasem — mieści się w wąskiej kolumnie */
 .pace-line { margin: -1px 4px 3px 50px; font-size: 13px; color: var(--label-2); font-variant-numeric: tabular-nums; }
@@ -712,7 +714,7 @@ html.launch #splash.out { animation: sp-out .16s ease-out forwards; pointer-even
 .ex-meta { display: flex; gap: 8px; flex-wrap: wrap; margin: -2px 0 10px; }
 .note-card { margin-top: 12px; }
 .macro-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 8px; }
-.macro-grid div { background: var(--fill); border-radius: 12px; padding: 9px 10px; min-width: 0; }
+.macro-grid div { background: var(--fill); border-radius: 10px; padding: 9px 10px; min-width: 0; }
 .macro-grid b { display: block; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .macro-grid span { display: block; font-size: 12px; color: var(--label-2); letter-spacing: -0.2px; }
 .macro-grid em { display: block; font-style: normal; font-size: 12px; color: var(--green); font-variant-numeric: tabular-nums; }
@@ -853,7 +855,7 @@ html.behind.rising #nav::before, html.behind.rising #main::before { opacity: 0; 
 html.behind #nav { -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom-color: transparent; clip-path: inset(var(--st, 0px) 0 0 0 round 14px 14px 0 0); }
 .sheet:not(.actions) { box-shadow: 0 60px 0 var(--bg-elevated); } /* sprężyna może lekko przelecieć w górę — bez szpary pod oknem */
 #sheet-root .overlay.pop { background: rgba(0, 0, 0, .2); display: block; padding: 0; }
-.overlay.pop .sheet.actions { position: absolute; padding: 0; overflow-y: auto; border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); animation: menu-in .22s var(--ease-drawer); }
+.overlay.pop .sheet.actions { position: absolute; padding: 0; overflow-y: auto; border-radius: var(--radius); box-shadow: 0 12px 40px rgba(0, 0, 0, .6); animation: menu-in .22s var(--ease-drawer); }
 .overlay.pop .actions .grp { margin: 0; background: rgba(48, 48, 51, .98); }
 .overlay.pop .actions .grp:has(.cancel) { display: none; }
 .overlay.pop .actions .grp button { min-height: 46px; font-size: 17px; text-align: left; padding: 0 16px; color: var(--label); }
@@ -992,7 +994,7 @@ button.slab:active { filter: brightness(1.3); }
 .b3-tags.show .b3-tag { opacity: 1; }
 .b3-tag:active { background: rgba(58, 58, 60, .95); }
 .b3-when .b3-hint { font-size: 13px; }
-.b3-stats { display: flex; align-items: stretch; margin: 6px -6px -4px; padding: 10px 2px; border-radius: 14px; background: rgba(118, 118, 128, .12); }
+.b3-stats { display: flex; align-items: stretch; margin: 6px -6px -4px; padding: 10px 2px; border-radius: 10px; background: rgba(118, 118, 128, .12); }
 .b3-stats .sep { width: 1px; flex: none; margin: 2px 0; background: var(--separator); }
 .b3-stat { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 0 10px; background: none; border: 0; color: inherit; font: inherit; text-align: left; position: relative; }
 .b3-stat .k { font-size: 12px; color: var(--label-2); white-space: nowrap; }
@@ -1199,7 +1201,7 @@ body.has-mini .toast { bottom: calc(var(--tb-b) + var(--tb-h) + 72px); }
 /* 2.7.0 (6f): zdjęcie ustawień stanowiska */
 .setup-ph-add { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; }
 .setup-ph-add .ic { width: 18px; height: 18px; }
-.setup-ph { display: block; width: 100%; margin: 12px 0 10px; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: var(--fill, #1c1c1e); }
+.setup-ph { display: block; width: 100%; margin: 12px 0 10px; padding: 0; border: 0; border-radius: var(--radius); overflow: hidden; background: var(--fill, #1c1c1e); }
 .setup-ph img { display: block; width: 100%; max-height: 42vh; object-fit: cover; }
 .setup-ph:active { opacity: .85; }
 .setup-ph-acts { display: flex; gap: 10px; }

@@ -1,4 +1,4 @@
-// Znacznik wgrania: 3.0.0-25 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-41 (sprawdza go sw.js).
 // Siłka — dyktowanie: zdanie po polsku → serie w treningu.
 // v1.7 (wybór Grega): bez osobnego okna i przycisków mikrofonu — jedno pole na górze ekranu treningu.
 // Mowę zamienia na tekst iPhone (🎤 na klawiaturze); tu rozumiemy tekst, np.
@@ -71,7 +71,7 @@ function wordsToNumbers(toks) {
 
 function parseSegment(seg) {
   const toks = wordsToNumbers(seg.split(/\s+/).filter(Boolean));
-  const p = { w: null, r: null, t: null, d: null, rir: null, sets: null, pair: null, warm: /rozgrzew/.test(seg), neg: /asyst|gum|minus/.test(seg), loose: [], looseRaw: [], words: [] };
+  const p = { w: null, r: null, t: null, d: null, sec: null, rir: null, sets: null, pair: null, warm: /rozgrzew/.test(seg), neg: /asyst|gum|minus/.test(seg), loose: [], looseRaw: [], words: [] };
   for (let i = 0; i < toks.length; i++) {
     const tk = toks[i];
     if (isNum(tk)) {
@@ -97,6 +97,7 @@ function parseSegment(seg) {
         i++; continue;
       }
       if (pv === 'po' && p.r == null && !tk.includes('.')) { p.r = Math.round(n); continue; } // „po 1.30” to czas, nie powtórzenia
+      if (p.t != null && unitOf(pv) === 'min' && n >= 10 && n < 60 && !tk.includes('.')) p.sec = n; // „27 minut 30”
       p.loose.push(n); p.looseRaw.push(tk);
     } else if (unitOf(tk) === 'rir' && isNum(toks[i + 1]) && !unitOf(toks[i + 2])) {
       p.rir = Math.round(parseFloat(toks[i + 1])); i++; // „RIR 2”
@@ -179,16 +180,20 @@ function pairFill(p, type) {
   if (razy) { p.r = p.r ?? Math.round(a); if (p.w == null) p.loose.unshift(b); return; } // „8 razy 100” = 8 powtórzeń po 100 kg
   p.w = p.w ?? a; p.r = p.r ?? Math.round(b);
 }
-function fillLoose(p, type) {
+function fillLoose(p, type, e = {}) {
   if (p.pair) pairFill(p, type);
   const L = p.loose;
+  // „27 minut 30” = 27:30; przy biegu bez dystansu ta liczba to kilometry
+  if (p.sec != null && p.t != null && (type === 'time' || type === 'dist' || (type === 'floors' && p.r != null) || (RUNLIKE[type] && p.d != null))) {
+    const k = L.lastIndexOf(p.sec); if (k >= 0) { p.looseRaw.splice(p.looseRaw.length - L.length + k, 1); L.splice(k, 1); p.t += p.sec; } p.sec = null;
+  }
   if (type === 'wr') {
     if (p.w == null && p.r == null && L.length >= 2) { p.w = L.shift(); p.r = Math.round(L.shift()); }
     else if (p.w == null && p.r == null && L.length === 1) { const n = L.shift(); if (n >= 25) p.w = n; else p.r = Math.round(n); }
     else if (p.r == null && L.length) p.r = Math.round(L.shift());
     else if (p.w == null && L.length) p.w = L.shift();
   } else if (type === 'bw') { if (p.r == null && L.length) p.r = Math.round(L.shift()); }
-  else if (type === 'time') { if (p.t == null && L.length) { const raw = p.looseRaw[p.looseRaw.length - L.length]; L.shift(); p.t = parseTime(raw); } }
+  else if (type === 'time') { if (p.t == null && L.length) { const raw = p.looseRaw[p.looseRaw.length - L.length]; L.shift(); p.t = e.sport ? parseRunTime(raw) : parseTime(raw); } } // gra: „90” = 90 minut
   else if (type === 'dist') { if (p.d == null && L.length) p.d = L.shift(); }
   else if (type === 'floors') {
     p.w = null;
@@ -197,7 +202,7 @@ function fillLoose(p, type) {
   }
   else if (RUNLIKE[type]) {
     // „6 x 400” → 6 odcinków po 400 m; „6 razy …” → liczba odcinków; kg nie ma sensu.
-    const toM = (n) => (n >= (type === 'swim' ? 10 : 100) ? n : n * 1000); // pływanie: „50” = 50 m, „1,5” = 1,5 km
+    const toM = (n) => (n >= (type === 'swim' ? 10 : type === 'ride' ? 1000 : 100) ? n : n * 1000); // pływanie: „50” = 50 m, „1,5” = 1,5 km; rower: „120” = 120 km
     if (p.w != null && p.r != null && p.d == null) { p.sets = p.sets || p.w; p.d = toM(p.r); p.r = null; }
     if (p.r != null && !p.sets) p.sets = p.r;
     p.r = null; p.w = null;
@@ -205,10 +210,10 @@ function fillLoose(p, type) {
     if (p.t == null && L.length) { const raw = p.looseRaw[p.looseRaw.length - L.length]; L.shift(); p.t = parseRunTime(raw); } // „27” = 27 min
     if (p.d != null) p.d = Math.round(p.d);
   }
-  if (type === 'bw' && p.neg && p.w > 0) p.w = -p.w;
+  if (type === 'bw' && (p.neg || stackSign(e.id) < 0) && p.w > 0) p.w = -p.w; // maszyna z asystą: kg zawsze odciąża
 }
 function buildItem(ex, p) {
-  fillLoose(p, ex.type);
+  fillLoose(p, ex.type, ex);
   const missing = missingOf(p, ex.type);
   const s = {};
   for (const f of fieldsOf(ex.type)) s[f] = p[f] ?? null; // np. wr: w + r, bieg: d + t
@@ -217,10 +222,41 @@ function buildItem(ex, p) {
   const n = Math.min(Math.max(p.sets || 1, 1), 10);
   return { ex, p, missing, sets: Array.from({ length: n }, () => ({ ...s })) };
 }
+// BUILD 41: dyktowanie rzadko stawia przecinki, więc „80 kg 8 razy i 85 kg 6 razy” dzielę na serie sam:
+// nowa zaczyna się, gdy poprzednia ma już komplet, a pada kolejny ciężar albo kolejne powtórzenia. Seria bez kg bierze ciężar poprzedniej.
+function splitSets(seg) {
+  const T = wordsToNumbers(seg.split(/\s+/).filter(Boolean)), out = [], rep = (t) => /^(razy|raz|powt\w*)$/.test(t || '');
+  let a = 0, w = null, r = false, pair = false, words = false;
+  const cut = (i) => {
+    let k = i; if (words) while (k > a && !isNum(T[k - 1]) && !unitOf(T[k - 1])) k--; // nazwa stojąca przed liczbą należy do następnej serii
+    out.push({ t: T.slice(a, k), w }); a = k; w = null; r = pair = false; words = T.slice(k, i).some((x) => !FILLER.has(x));
+  };
+  for (let i = 0; i < T.length; i++) {
+    if (!isNum(T[i])) { if (!FILLER.has(T[i]) && !unitOf(T[i])) words = true; continue; }
+    const nx = T[i + 1], n2 = isNum(T[i + 2]), u3 = unitOf(T[i + 3]);
+    const many = nx === 'razy' && n2 && rep(T[i + 3]) && (+T[i] > 5 || (isNum(T[i + 4]) && rep(T[i + 5]))); // „10 razy 9 razy 8 razy”
+    if (n2 && !many && (nx === 'x' || nx === 'razy' || nx === 'na') && (!u3 || (u3 === 'r' && nx !== 'na'))) {
+      if (pair || (r && w != null)) cut(i);
+      pair = true; i += 2; continue;
+    }
+    if (unitOf(nx) === 'w') { if (pair || (r && w != null)) cut(i); w = T[i]; i++; }
+    else if (rep(nx)) { if (r && !pair) cut(i); r = true; i++; }
+  }
+  if (!out.length) return [seg];
+  out.push({ t: T.slice(a), w });
+  const bare = (x) => x.w == null && !x.t.some((t, i) => isNum(t) && !unitOf(x.t[i + 1]) && unitOf(x.t[i - 1]) !== 'rir' && !(/^(w|do)$/.test(x.t[i + 1] || '') && unitOf(x.t[i + 2]) === 'rir')) && !x.t.some((t) => t === 'x');
+  const neg = /asyst|gum|minus/.test(seg);
+  for (let k = 1; k < out.length; k++) {
+    const x = out[k], own = x.t.some((t) => !isNum(t) && !FILLER.has(t) && !unitOf(t)); if (own) continue; // inne ćwiczenie
+    if (out[k - 1].w != null && bare(x)) { x.w = out[k - 1].w; x.t.push(x.w, 'kg'); }
+    if (neg && x.w != null && !x.t.some((t) => /asyst|gum|minus/.test(t))) x.t.push('asysta');
+  }
+  return out.map((x) => x.t.join(' '));
+}
 function parseVoice(text) {
   const segs = prep(text).split(/\s*[;,]\s+|\s*[;,]$|\s+(?:potem|nastepnie|oraz|a potem)\s+/).map((s) => s.trim()).filter(Boolean);
   const out = [];
-  for (const seg of segs) {
+  for (const seg of segs.flatMap(splitSets)) {
     const p = parseSegment(seg);
     const hasNums = p.w != null || p.r != null || p.t != null || p.d != null || !!p.pair || p.loose.length > 0;
     const top = p.words.length ? rankExercises(p.words)[0] : null;
@@ -232,8 +268,8 @@ function parseVoice(text) {
     if (prev && prev.ex && prev.missing.length) {
       // dopowiedzenie do poprzedniego: „…70 kg, 8 razy”
       const q = prev.p;
-      for (const k of ['w', 'r', 't', 'd', 'rir', 'sets', 'pair']) if (q[k] == null && p[k] != null) q[k] = p[k];
-      q.loose.push(...p.loose);
+      for (const k of ['w', 'r', 't', 'd', 'sec', 'rir', 'sets', 'pair']) if (q[k] == null && p[k] != null) q[k] = p[k];
+      q.loose.push(...p.loose); q.looseRaw.push(...p.looseRaw);
       out[out.length - 1] = buildItem(prev.ex, q);
       continue;
     }
@@ -367,7 +403,11 @@ function planGroups(toks) {
       const n = parseFloat(t), nx = toks[i + 1], q = cur();
       q.num = true;
       if ((nx === 'do' || nx === 'az') && isNum(toks[i + 2])) { const b = parseFloat(toks[i + 2]); q.lo = Math.min(n, b); q.hi = Math.max(n, b); i += 2; continue; }
-      if (nx === 'x' && isNum(toks[i + 2])) { q.n = n; q.lo = q.hi = parseFloat(toks[i + 2]); i += 2; continue; }
+      // „4x8 do 12”, „3 razy 10”: liczba serii × powtórzenia (też zakres); „8 razy 3 serie” zostaje powtórzeniami
+      if ((nx === 'x' || (nx === 'razy' && n <= 10 && !isSet(toks[i + 3]))) && isNum(toks[i + 2]) && !['w', 's', 'min', 'h', 'm', 'km', 'rir'].includes(unitOf(toks[i + 3]))) {
+        const a = parseFloat(toks[i + 2]), to = /^(do|az)$/.test(toks[i + 3] || '') && isNum(toks[i + 4]), b = to ? parseFloat(toks[i + 4]) : a;
+        q.n = n; q.lo = Math.min(a, b); q.hi = Math.max(a, b); i += to ? 4 : 2; continue;
+      }
       if (isSet(nx)) { q.n = n; i++; continue; }
       if (['w', 's', 'min', 'h', 'm', 'km', 'rir'].includes(unitOf(nx))) { i++; continue; } // „5 km”, „20 kg” — nie dotyczy planu
       if (isRep(nx) || toks[i - 1] === 'po') { q.lo = q.hi = n; if (isRep(nx)) i++; continue; }
@@ -409,13 +449,14 @@ function planVoiceParse(text) {
   return out;
 }
 function planItemFrom(x) {
-  const e = x.ex, it = { exId: e.id, n: Math.min(10, Math.max(1, Math.round(x.n || (DUO[e.type] ? 1 : 3)))) };
+  const e = x.ex, it = { exId: e.id, n: Math.min(10, Math.max(1, Math.round(x.n || (noSets(e) ? 1 : 3)))) };
+  if (oneGo(e)) it.n = 1;
   if ((e.type === 'wr' || e.type === 'bw') && x.lo && x.hi) { it.lo = Math.min(50, Math.max(1, Math.round(x.lo))); it.hi = Math.min(50, Math.max(it.lo, Math.round(x.hi))); }
   return it;
 }
 const pvText = (x) => {
   const it = planItemFrom(x);
-  return `${it.n} ${plural(it.n, 'seria', 'serie', 'serii')}${it.lo ? ` · ${it.lo === it.hi ? it.lo : `${it.lo}–${it.hi}`} powt.` : ''}`;
+  return `${noSets(exById(it.exId)) ? planItemText(it) : setsN(it.n)}${it.lo ? ` · ${it.lo === it.hi ? it.lo : `${it.lo}–${it.hi}`} powt.` : ''}`;
 };
 function planVoicePreview(res) {
   if (!res.length) return '';

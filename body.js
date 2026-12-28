@@ -1,5 +1,5 @@
 // Siłka — mapa ciała i szacowanie regeneracji partii mięśni.
-// Znacznik wgrania: 3.0.0-37 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-41 (sprawdza go sw.js).
 // Model (szacunek, nie diagnoza): każda seria robocza daje „obciążenie” partii — więcej, gdy ciężar jest bliżej
 // Twojego rekordu (szac. 1RM); ćwiczenia wielostawowe liczą się mocniej niż izolowane; mięśnie pomocnicze dostają
 // część obciążenia. Czas regeneracji = czas bazowy partii × mnożnik zależny od obciążenia (z niedoregenerowaniem
@@ -33,10 +33,77 @@ const RUN_SEC = { 'Łydki': 1, 'Przód uda': 0.8, 'Tył uda': 0.6, 'Pośladki': 
 const RUN_F = { 'run-intervals': 1.5, swim: 4, bike: 0.3 }; // v2.0.18: 1 km pływania ≈ 4 km biegu
 // v2.0.19: kardio na czas / dystans (rower, orbitrek, skakanka, wioślarz) — obciążenie z minut, nie z liczby serii:
 // ok. 25 min ≈ 1 ciężka seria głównej partii, limit jak przy biegu. Wioślarz: ok. 250 m/min.
-const CARDIO_F = { 'jump-rope': 1.5, 'elliptical': 0.8, stairs: 1.3 };
+const CARDIO_F = { 'jump-rope': 1.5, 'elliptical': 0.8, stairs: 1.3, football: 1.2, volleyball: 0.7 };
+// BUILD 40 (Greg: „spalanie kcal na czas treningu, najbardziej restrykcyjnie, uśrednione zaniżaj”). Zawsze same kcal z ruchu,
+// bez tych, które spaliłbyś, siedząc. Liczy się: waga z dnia treningu, płeć, wiek, wzrost, rodzaj wysiłku, czas, dystans, tempo,
+// piętra, przerwy między seriami i tętno. Gdy jest kilka oszacowań, wygrywa najniższe. Źródła:
+// MET: Compendium of Physical Activities 2024 (pacompendium.com); spoczynek: Mifflin–St Jeor 1990; tętno: Keytel 2005.
+const KC_CUT = 0.9; // wartości uśrednione z tabel i wzorów: 10% mniej
+const KC_SPORT = { football: [7, 9.5], volleyball: [3, 6], basketball: [6, 8] }; // MET: gra towarzyska (bez tętna) i mecz (pułap przy tętnie)
+const KC_TIME = { 'stationary-bike': 4, elliptical: 5, 'jump-rope': 8.3 };       // lekko albo umiarkowanie
+const step = (T, v) => (T.find((x) => v >= x[0]) || [0, 0])[1];
+const KC_RIDE = [[25.7, 10], [22.5, 9], [19.3, 8], [16.1, 6.8], [14, 5.8], [0, 3.5]]; // km/h → MET
+const KC_SWIM = [[68, 9.5], [45, 7], [0, 4.8]];                                      // m/min → MET; styl nieznany, więc najlżejszy
+function restKcalH(kg, t) { // kcal na godzinę w spoczynku; bez wieku albo wzrostu ostrożny przelicznik z samej wagi
+  const cm = +S.height, y = S.birth ? (t - dayT(S.birth)) / (365.25 * 864e5) : 0;
+  if (!(cm >= 120 && cm <= 230 && y >= 10 && y < 100)) return kg * (S.sex === 'F' ? 0.85 : 0.9);
+  return Math.min(kg, (10 * kg + 6.25 * cm - 5 * y + (S.sex === 'F' ? -161 : 5)) / 24);
+}
+/// Kcal jednego wpisu kardio: { lo, hi } albo null. `hi` większe od `lo` tylko w grach, gdzie tętno może pokazać, że było mocniej.
+function setKcal(s, e, kg, rest) {
+  const h = Math.min(s.t > 0 ? s.t : 0, 4 * 3600) / 3600, d = s.d > 0 ? s.d : 0, met = (m, x = h) => Math.max(0, m - 1) * rest * x * KC_CUT, one = (v) => ({ lo: v, hi: v });
+  if (KC_SPORT[e.id]) return { lo: met(KC_SPORT[e.id][0]), hi: met(KC_SPORT[e.id][1]) };
+  if (e.type === 'run') { // bieg kosztuje ok. 1 kcal na kg i km (ACSM); biorę 0,86 = najniżej z tabeli MET, w tempie marszu 0,5
+    if (!d) return one(met(6));
+    return one((d / 1000) * kg * (h && d / 1000 / h < 6.5 ? 0.5 : 0.86));
+  }
+  if (e.type === 'ride') return one(d ? (h ? met(step(KC_RIDE, d / 1000 / h)) : met(4, d / 15000)) : met(4));
+  if (e.type === 'swim') return one(met(d && h ? step(KC_SWIM, d / (h * 60)) : 4.8, h || d / 2700));
+  if (e.type === 'floors') return one(s.r > 0 ? s.r * kg * 0.025 * KC_CUT : met(4.5)); // 2,7 m w górę na piętro, sprawność mięśni 25%
+  if (e.id === 'rowing-erg') return one(d * 0.02);                                       // jak spokojne 3:00 na 500 m
+  return e.type === 'time' ? one(met(KC_TIME[e.id] || 3.5)) : one(0);
+}
+const isCardio = (e) => e.group === 'Kardio' || !!DUO[e.type];
+/// Spalone kcal treningu, w dół do pełnych 5; null = nie ma wagi albo z czego liczyć. Trwający trening: tylko odhaczone serie.
+function kcalBurn(w) {
+  const kg = lastKg(isoOf(w.start)), end = w.end || Date.now();
+  if (!(kg >= 30 && kg <= 300)) return null;
+  const rest = restKcalH(kg, w.start); let lo = 0, hi = 0, cs = 0, ls = 0, lk = 0, only = true, fix = false, hrs = null;
+  for (const it of w.items) {
+    const e = exById(it.exId), L = it.sets.filter((s) => (w.end || s.done) && !(s.auto && !s.done) && setValid(s, e.type));
+    if (!L.length) continue;
+    if (isCardio(e)) {
+      for (const s of L) { const k = setKcal(s, e, kg, rest); lo += k.lo; hi += k.hi; cs += Math.min(s.t > 0 ? s.t : 0, 4 * 3600); if (s.hr) hrs = s.hr; }
+      if (!KC_SPORT[e.id]) only = false;
+      if (e.type === 'floors' || (e.type === 'run' && L.some((s) => s.d > 0))) fix = true; // zmierzona praca jest pewniejsza niż tętno
+      continue;
+    }
+    // siła: seria 40 s (na czas: ile trwała), przerwa z ustawień (najwyżej 3 min), 2 min na zmianę stanowiska, z zapasem na dłuższe przerwy; MET 3,5 z ciężarem, 3 z masą ciała, 2,8 na czas
+    only = false; const sec = L.reduce((a, s) => a + (e.type === 'time' ? Math.min(s.t, 600) : 40), 0) + (L.length - 1) * Math.min(180, restSec(it.exId) || 60) + 120;
+    ls += sec * 1.75; lk += sec * 1.75 * ((e.type === 'time' ? 2.8 : e.type === 'bw' ? 3 : 3.5) - 1);
+  }
+  const span = Math.max(0, (end - w.start) / 1000);
+  if (ls) { const k = Math.min(1, Math.max(0, span - (cs < span ? cs : 0)) / ls), v = (lk * k / 3600) * rest * KC_CUT; lo += v; hi += v; ls *= k; } // nie dłużej, niż trwał trening
+  if (!(hi > 0)) return null;
+  let v = lo; const st = w.strava || {}, hr = st.hr || (w.items.length === 1 ? hrs : null), y = S.birth ? (w.start - dayT(S.birth)) / (365.25 * 864e5) : 0, secs = only && cs ? cs : cs + ls;
+  if (hr >= 40 && secs && !fix && y >= 10 && y < 100) { // tętno: niższy z dwóch wzorów; w grach podnosi najwyżej do poziomu meczu, gdzie indziej tylko obniża
+    const F = S.sex === 'F', top = Math.max(208 - 0.7 * y, Math.min(220, st.hrx || 0)), b = Math.min(hr, top);
+    const vo = (F ? 31 : 38) - 0.35 * Math.max(0, y - 30), a = Math.max(0, (b - 70) / (top - 70)) * (vo - 3.5) / 3.5 * kg / 60; // zapas tętna (Swain): spoczynek 70, wydolność przeciętna
+    const c = Math.max(0, (F ? -20.4022 + 0.4472 * b - 0.1263 * kg + 0.074 * y : -55.0969 + 0.6309 * b + 0.1988 * kg + 0.2017 * y) / 4.184 - rest / 60);
+    v = Math.min(hi, (b >= 90 ? Math.min(a, c) : a) * (secs / 60) * KC_CUT);
+  }
+  if (st.kcal > 0) v = Math.min(v, Math.max(0, st.kcal - (rest * (st.t > 0 ? st.t : secs)) / 3600)); // zegarek pokazał mniej
+  v = Math.floor(v / 5 + 1e-9) * 5;
+  return v > 0 ? v : null;
+}
+const burnText = (w) => { const k = kcalBurn(w); return k ? `${fmt(k, 0)} kcal` : ''; };
+/// Kcal przy wpisanym czasie gry (pole obok czasu).
+function sportKcal(w, s, e) { const kg = lastKg(isoOf(w.start)); return s.t > 0 && kg ? fmt(Math.floor(setKcal(s, e, kg, restKcalH(kg, w.start)).lo / 5 + 1e-9) * 5, 0) : ''; }
+/// Seria obciąża partię, gdy jest robocza i zrobiona: same podpowiedzi w trwającym treningu się nie liczą (jak w wStats).
+const setLoads = (s, e) => !s.warm && !(s.auto && !s.done) && setValid(s, e.type);
 function cardioLoad(it, e) {
   let min = 0;
-  for (const s of it.sets) if (!s.warm && setValid(s, e.type)) min += e.type === 'time' ? s.t / 60 : e.type === 'floors' ? (s.t > 0 ? s.t / 60 : s.r / 8) : (s.d || 0) / 250;
+  for (const s of it.sets) if (setLoads(s, e)) min += e.type === 'time' ? s.t / 60 : e.type === 'floors' ? (s.t > 0 ? s.t / 60 : s.r / 8) : (s.d || 0) / 250;
   return Math.min(2.9, (min / 25) * (CARDIO_F[e.id] || 1));
 }
 // v2.0.19: własne ćwiczenia z grupą bez sylwetki — rozkład zastępczy (wcześniej nie liczyły się wcale).
@@ -46,7 +113,7 @@ const GROUP_SEC = {
 };
 function runLoad(it, e) {
   let km = 0;
-  for (const s of it.sets) if (!s.warm && setValid(s, e.type)) km += s.d > 0 ? s.d / 1000 : s.t / (e.type === 'swim' ? 1500 : e.type === 'ride' ? 180 : 360); // sam czas: bieg ok. 6 min/km, pływanie ok. 2:30/100 m
+  for (const s of it.sets) if (setLoads(s, e)) km += s.d > 0 ? s.d / 1000 : s.t / (e.type === 'swim' ? 1500 : e.type === 'ride' ? 180 : 360); // sam czas: bieg ok. 6 min/km, pływanie ok. 2:30/100 m
   return Math.min(2.9, (km / 4) * (RUN_F[e.id] || 1));
 }
 // Obciążenie partii w jednym treningu: { Klatka: 6.2, Triceps: 3.1, … } (jednostka ≈ ciężka seria robocza).
@@ -136,7 +203,7 @@ function workoutLoads(w, cache) {
       best = cache[e.id];
     }
     let sum = 0;
-    for (const s of it.sets) if (!s.warm && setValid(s, e.type)) sum += setIntensity(s, e, best) * joint;
+    for (const s of it.sets) if (setLoads(s, e)) sum += setIntensity(s, e, best) * joint;
     if (!sum) continue;
     if (RECOVERY_H[e.group]) L[e.group] = (L[e.group] || 0) + sum;
     for (const [g, f] of Object.entries(sec)) if (RECOVERY_H[g]) L[g] = (L[g] || 0) + sum * f;
@@ -431,10 +498,12 @@ function groupWeekly(g) {
     for (const it of w.items) {
       const e = exById(it.exId);
       if (e.group !== g) continue;
+      const once = noSets(e); let had = false;
       for (const s of it.sets) {
         if (s.warm || !setValid(s, e.type)) continue;
         const x = W[mondayOf(w.start)] || (W[mondayOf(w.start)] = { sets: 0, vol: 0, km: 0 });
-        x.sets++;
+        if (!once || !had) x.sets++;
+        had = true;
         if (e.type === 'wr') x.vol += (s.w || 0) * s.r;
         if (RUNLIKE[e.type] && s.d > 0) x.km += s.d; // metry
       }
@@ -455,8 +524,8 @@ function groupChartCard(g) {
   const defs = GCHART.filter(([k]) => k === 'sets' || wk.some((x) => x[k] > 0));
   if (defs.length > 1 && defs[defs.length - 1][0] === 'km' && !defs.some((x) => x[0] === 'vol')) defs.unshift(defs.pop()); // bieg: najpierw km
   const m = defs.find((x) => x[0] === ui.metric['g-' + g]) || defs[0];
-  const seg = defs.length > 1 ? `<div class="seg" role="tablist">${defs.map((x) => `<button class="${x === m ? 'on' : ''}" role="tab" aria-selected="${x === m}" data-a="metric" data-id="g-${esc(g)}" data-k="${x[0]}">${x[1]}</button>`).join('')}</div>` : '';
-  return `<div class="section-h">Tygodniowo</div><div class="card">${seg}${chart(wk.map((x) => ({ t: x.t, v: x[m[0]] })), m[2], 'Najwięcej', false, null, { week: true, tip: m[0] === 'sets' ? (v) => `${v} ${plural(v, 'seria', 'serie', 'serii')}` : null })}</div>`;
+  const seg = defs.length > 1 ? `<div class="seg" role="tablist">${defs.map((x) => `<button class="${x === m ? 'on' : ''}" role="tab" aria-selected="${x === m}" data-a="metric" data-id="g-${esc(g)}" data-k="${x[0]}">${g === 'Kardio' && x[0] === 'sets' ? 'Treningi' : x[1]}</button>`).join('')}</div>` : '';
+  return `<div class="section-h">Tygodniowo</div><div class="card">${seg}${chart(wk.map((x) => ({ t: x.t, v: x[m[0]] })), m[2], 'Najwięcej', false, null, { week: true, tip: m[0] === 'sets' ? (v) => gSets(g, v) : null })}</div>`;
 }
 
 VIEWS.group = (v) => {
@@ -470,7 +539,7 @@ VIEWS.group = (v) => {
         : last ? `Ostatnio trenowane ${daysAgoText(last)}` : 'Brak treningów')
       : `Gotowe za ok. ${hoursText(r.readyAt - Date.now())} (${DF_DAYTIME.format(r.readyAt)})`;
     const wk = groupVolume(weekStats().ws).find((x) => x.g === g);
-    const week = wk ? `<div class="small muted">Ten tydzień: ${wk.sets} ${plural(wk.sets, 'seria', 'serie', 'serii')}${wk.vol ? ` · ${fmt(wk.vol, 0)} kg` : ''}</div>` : '';
+    const week = wk ? `<div class="small muted">Ten tydzień: ${gSets(g, wk.sets)}${wk.vol ? ` · ${fmt(wk.vol, 0)} kg` : ''}</div>` : '';
     b += `<div class="card status-card"><span class="st-dot" style="background:${ST[r.st].color}"></span><div><b>${ST[r.st].label}</b><div class="small muted">${detail}</div>${week}</div></div>`;
   }
   b += groupChartCard(g);
