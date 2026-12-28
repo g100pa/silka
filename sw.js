@@ -4,7 +4,7 @@
 const VERSION = '3.0.0';
 // BUILD: ukryty numer wgrania. Greg nie chce dopisków do wersji (2026-12-11) — gdy poprawka idzie pod tym samym
 // numerem, podbij BUILD (tu i w app.js). Inaczej sw.js się nie zmienia i iPhone zostaje na starych plikach.
-const BUILD = 41;
+const BUILD = 43;
 const CACHE = 'greg-gym-' + VERSION + '-' + BUILD;
 const FILES = [
   './',
@@ -39,7 +39,7 @@ const MARKS = {
   './gear.bin': '3.0.0-39',
   './app.js': `const BUILD = ${BUILD};`,
   './body.js': '3.0.0-41',
-  './body3d.js': '3.0.0-37',
+  './body3d.js': '3.0.0-43',
   './profile.js': '3.0.0-41',
   './medal.js': '3.0.0-37',
   './medals.bin': '3.0.0-37',
@@ -49,7 +49,7 @@ const MARKS = {
   './eggs.js': '3.0.0-37',
   './voice.js': '3.0.0-41',
 };
-const SIZE = { './figure.bin': 11900938, './figure-f.bin': 11247330 }; // plik bez tekstu: stary poznaję po wielkości (po `tools/pack_figure.py` wpisz nową)
+const SIZE = { './figure.bin': 11634407, './figure-f.bin': 10972484 }; // plik bez tekstu: stary poznaję po wielkości (po `tools/pack_figure.py` wpisz nową)
 async function download(f) {
   // v1.15.1: pliki prosto z serwera (cache: 'reload') — GitHub Pages pozwala trzymać pliki 10 min, a wtedy nowa wersja
   // mogłaby zapisać się ze starym app.js i iPhone zostałby na starej wersji do kolejnej aktualizacji.

@@ -5,7 +5,7 @@
 // Palec: obrót tylko w poziomie (pionowy ruch przewija stronę, po przybliżeniu przesuwa sylwetkę) · dwa palce:
 // przybliżanie i przesuwanie · dotknięcie: podświetlenie + wiersz pod sylwetką → ćwiczenia i rekordy partii.
 // Bez głowy (wzór od Grega). Brak WebGL 2 albo pliku → płaska mapa (bodyMap w body.js).
-// Znacznik wgrania: 3.0.0-37 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-43 (sprawdza go sw.js).
 'use strict';
 
 const Body3D = (() => {
@@ -14,7 +14,6 @@ const Body3D = (() => {
     'Najszersze', 'Kaptury i środek pleców', 'Dolne plecy', 'Pośladki', 'Przód uda', 'Tył uda', 'Łydki', 'Przywodziciele'];
   const NG = 18, CUT = 1440, FLOOR = -78, BH = CUT - FLOOR; // mm: cięcie szyi, podłoga, wysokość
   // Kolor zmęczonej partii (liniowy) i siła zabarwienia; „gotowe” = czysty Tytan (wybór Grega 2026-12-10).
-  const TINT = { red: [0.30, 0.016, 0.014, 0.94], orange: [0.38, 0.092, 0.008, 0.92], green: [0, 0, 0, 0] };
   const FOV = 20 * Math.PI / 180, ZOOM_MAX = 1.75, TURN = Math.PI / 300;
   let plain = false; // kobiecej nie udało się pobrać (brak zasięgu): do następnego otwarcia zostaje męska
   const wanted = () => (S.sex === 'F' && !plain ? 'figure-f.bin' : 'figure.bin'); // BUILD 35: model według płci z Profilu, jak w GSiłce
@@ -43,39 +42,98 @@ uniform vec3 uLo; uniform float uSc;
 vec3 pos() { return uLo + aP * uSc; }
 vec3 nor() { vec3 m = vec3(aN, 1.0 - abs(aN.x) - abs(aN.y)); if (m.z < 0.0) m.xy = (1.0 - abs(m.yx)) * vec2(m.x >= 0.0 ? 1.0 : -1.0, m.y >= 0.0 ? 1.0 : -1.0); return normalize(m); }
 `;
-  const LIGHT = `uniform mat4 uView, uLight; uniform vec3 uKey; uniform highp sampler2D uShD; // zwykły odczyt głębi: wbudowane porównanie w Safari na iPhonie dawało błędny cień
+  const LIGHT = `uniform mat4 uView, uLight; uniform vec3 uKey; uniform int uShN; /* próbki cienia: 32, w ruchu 14 */ uniform highp sampler2D uShD; // zwykły odczyt głębi: wbudowane porównanie w Safari na iPhonie dawało błędny cień
 // miękki cień jak od dużej lampy: przy przeszkodzie ostry, dalej coraz szerszy (to samo w BodyRenderer.swift)
-float shade(vec3 p, float bias) {
+float shade(vec3 p, vec3 n, float bias) {
   vec4 l = uLight * vec4(p, 1.0); vec3 q = vec3(l.xy * 0.5 + 0.5, l.z - bias);
-  float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, v = 0.0, b = 0.0, n = 0.0;
-  for (int k = 0; k < 12; k++) { float r = sqrt((float(k) + 0.5) / 12.0) * 0.030, t = a + float(k) * 2.399963, d = textureLod(uShD, q.xy + r * vec2(cos(t), sin(t)), 0.0).r; if (d < q.z - r * 0.55) { b += q.z - d; n += 1.0; } }
-  if (n < 0.5) return 1.0;
-  float R = clamp(b / n * 0.42, 0.0060, 0.034);
-  for (int k = 0; k < 32; k++) { float r = sqrt((float(k) + 0.5) / 32.0) * R, t = a + float(k) * 2.399963; v += step(q.z - r * 0.55, textureLod(uShD, q.xy + r * vec2(cos(t), sin(t)), 0.0).r); }
-  return v / 32.0;
+  vec3 t1 = normalize(abs(n.x) < 0.8 ? cross(n, vec3(1, 0, 0)) : cross(n, vec3(0, 1, 0))), t2 = cross(n, t1), a1 = mat3(uLight) * t1, a2 = mat3(uLight) * t2; a1.xy *= 0.5; a2.xy *= 0.5;
+  float dt = a1.x * a2.y - a1.y * a2.x; vec2 G = abs(dt) < 1e-12 ? vec2(0.0) : vec2(a1.z * a2.y - a2.z * a1.y, a2.z * a1.x - a1.z * a2.x) / dt; G *= min(1.0, 14.0 / max(length(G), 1e-4)); // nachylenie skóry w głębi lampy
+  float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, v = 0.0, b = 0.0, m = 0.0;
+  for (int k = 0; k < 12; k++) { float r = sqrt((float(k) + 0.5) / 12.0) * 0.030, t = a + float(k) * 2.399963, d = 0.0, w = 0.0; vec2 o = r * vec2(cos(t), sin(t)); d = textureLod(uShD, q.xy + o, 0.0).r; w = q.z + dot(G, o); if (d < w - r * 0.16) { b += w - d; m += 1.0; } }
+  if (m < 0.5) return 1.0;
+  float R = clamp(b / m * 0.62, 0.0095, 0.048);
+  for (int k = 0; k < uShN; k++) { float r = sqrt((float(k) + 0.5) / float(uShN)) * R, t = a + float(k) * 2.399963; vec2 o = r * vec2(cos(t), sin(t)); v += clamp((textureLod(uShD, q.xy + o, 0.0).r - q.z - dot(G, o) + r * 0.16) / 0.010 + 1.0, 0.0, 1.0); }
+  return mix(1.0, v / float(uShN), smoothstep(0.0, 8.0, m));
 }
 vec3 tone(vec3 x) { x *= 0.92; return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 vec3 srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 `;
   const SVS = HEAD + MESH + `uniform mat4 uLight; void main() { vec4 q = uLight * vec4(pos(), 1.0); gl_Position = vec4(q.xy, q.z * 2.0 - 1.0, 1.0); }`;
   const SFS = HEAD + `void main() {}`;
-  const VS = HEAD + MESH + `layout(location=3) in float aD; layout(location=4) in float aCu; layout(location=5) in vec3 aSG; layout(location=6) in vec3 aSD; uniform mat4 uMVP; uniform vec4 uCol[${NG}]; uniform float uSel;
-centroid out vec3 vP; centroid out vec3 vN; centroid out float vAO; centroid out vec4 vC; out float vS; out float vD; centroid out float vCu; out float vSo;
+  const SKIN = `// ===== SKÓRA (wzór wspólny dla WebGL i Metala; wszystko w mm modelu) =====
+// Trzy warstwy: łagodne nierówności, siatka linii i drobniejsza siatka z porami. Każda oddaje gradient wysokości (nachylenie).
+const float SK_SOFT = 6.0;                 // mm: oczko łagodnych nierówności (druga warstwa: połowa)
+const float SK_NET = 1.35, SK_FINE = 0.68;   // mm: oczko siatki linii i siatki drobnej (drobna widoczna dopiero przy większym przybliżeniu)
+const vec3 SK_LINE = vec3(0.86, 0.86, 1.34); // linie skóry biegną częściej w poprzek ciała niż wzdłuż
+const float SK_A0 = 0.0075, SK_A1 = 0.062, SK_A2 = 0.054; // nachylenia warstw przy sile 1
+const float SK_P0 = 1.9, SK_P1 = 3.2;      // piksele na oczko: od P0 warstwa zaczyna być widoczna, od P1 pełna
+vec3 skHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+// szum gradientowy: xyz = gradient, w = wartość
+vec4 skNoise(vec3 x) {
+  vec3 i = floor(x), f = x - i, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0), du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+  vec3 ga = skHash(i) * 2.0 - 1.0, gb = skHash(i + vec3(1, 0, 0)) * 2.0 - 1.0, gc = skHash(i + vec3(0, 1, 0)) * 2.0 - 1.0, gd = skHash(i + vec3(1, 1, 0)) * 2.0 - 1.0;
+  vec3 ge = skHash(i + vec3(0, 0, 1)) * 2.0 - 1.0, gf = skHash(i + vec3(1, 0, 1)) * 2.0 - 1.0, gg = skHash(i + vec3(0, 1, 1)) * 2.0 - 1.0, gh = skHash(i + vec3(1, 1, 1)) * 2.0 - 1.0;
+  float a = dot(ga, f), b = dot(gb, f - vec3(1, 0, 0)), c = dot(gc, f - vec3(0, 1, 0)), d = dot(gd, f - vec3(1, 1, 0));
+  float e = dot(ge, f - vec3(0, 0, 1)), g = dot(gf, f - vec3(1, 0, 1)), h = dot(gg, f - vec3(0, 1, 1)), k = dot(gh, f - vec3(1, 1, 1));
+  vec4 w0 = vec4((1.0 - u.x) * (1.0 - u.y), u.x * (1.0 - u.y), (1.0 - u.x) * u.y, u.x * u.y);
+  vec3 G = (ga * w0.x + gb * w0.y + gc * w0.z + gd * w0.w) * (1.0 - u.z) + (ge * w0.x + gf * w0.y + gg * w0.z + gh * w0.w) * u.z;
+  vec4 lo = vec4(a, b, c, d), hi = vec4(e, g, h, k), m = mix(lo, hi, u.z);
+  G += du * vec3(mix(m.y - m.x, m.w - m.z, u.y), mix(m.z - m.x, m.w - m.y, u.x), dot(hi - lo, w0));
+  return vec4(G, dot(m, w0));
+}
+// siatka wieloboków jak bruzdki skóry: xyz = gradient (0 na poletku, stromo przy linii), w = 0 w linii … 1 na poletku; wd = szerokość linii (część oczka)
+vec4 skNet(vec3 x, float wd) {
+  vec3 b = floor(x - 0.5), r1 = vec3(9.0), r2 = vec3(9.0); float d1 = 99.0, d2 = 99.0;
+  for (int k = 0; k < 8; k++) {
+    vec3 c = b + vec3(k & 1, (k >> 1) & 1, k >> 2), r = x - c - 0.5 - (skHash(c) - 0.5) * 0.80; float d = dot(r, r);
+    if (d < d1) { d2 = d1; r2 = r1; d1 = d; r1 = r; } else if (d < d2) { d2 = d; r2 = r; }
+  }
+  d1 = sqrt(d1); d2 = sqrt(d2); float t = clamp((d2 - d1) / wd, 0.0, 1.0);
+  return vec4((r2 / d2 - r1 / max(d1, 0.30)) * (1.0 - t) * t * 2.0, t * t * (3.0 - 2.0 * t));
+}
+// siła reliefu w miejscu ciała: 1 = zwykła skóra; barki, łokcie i dłonie mocniej, plecy, przód uda nad kolanem, brzuch i wnętrze ręki słabiej, palce stóp gładkie
+float skAmp(vec3 p, vec3 n) {
+  float ax = abs(p.x), out1 = n.x * sign(p.x), arm = smoothstep(150.0, 185.0, ax) * smoothstep(1330.0, 1200.0, p.z);
+  float back = smoothstep(-0.1, 0.7, n.y) * smoothstep(820.0, 980.0, p.z) * (1.0 - arm), sho = smoothstep(1150.0, 1260.0, p.z) * smoothstep(110.0, 170.0, ax);
+  float knee = smoothstep(190.0, 60.0, abs(p.z - 470.0)) * smoothstep(0.2, 0.8, -n.y), elb = smoothstep(60.0, 20.0, abs(p.z - 1035.0)) * arm * smoothstep(0.1, 0.7, n.y);
+  float hand = smoothstep(830.0, 780.0, p.z) * smoothstep(175.0, 205.0, ax), toe = smoothstep(40.0, 10.0, p.z) * smoothstep(-25.0, -65.0, p.y);
+  float inner = smoothstep(0.15, 0.75, -out1) * smoothstep(500.0, 580.0, p.z) * smoothstep(840.0, 790.0, p.z) * (1.0 - arm);
+  float belly = smoothstep(0.2, 0.7, -n.y) * smoothstep(840.0, 900.0, p.z) * smoothstep(1120.0, 1060.0, p.z) * smoothstep(150.0, 110.0, ax);
+  return (0.85 + 0.12 * sho * (1.0 - back) - 0.24 * back + 0.38 * knee + 0.42 * elb + 0.60 * hand - 0.42 * belly - 0.36 * inner - 0.22 * smoothstep(0.1, 0.7, n.y) * smoothstep(840.0, 800.0, p.z) * smoothstep(640.0, 700.0, p.z) * (1.0 - arm) - 0.12 * arm * smoothstep(0.0, 0.8, -out1)) * (1.0 - toe);
+}
+// WIERZCHOŁEK: łagodne nierówności (xyz = nachylenie, w = siła reliefu w tym miejscu); liczone na punktach siatki, bo oczko 4–9 mm jest kilka razy większe od siatki
+vec4 skinSoft(vec3 p, vec3 n, float px) { // px = ile mm ma piksel
+  vec4 a = skNoise(p / SK_SOFT), b = skNoise(p / (SK_SOFT * 0.5) + 17.3);
+  return vec4((a.xyz + b.xyz * 0.8 * smoothstep(3.0, 6.0, SK_SOFT * 0.5 / px)) * SK_A0, skAmp(p, n) * clamp(1.0 + 1.1 * a.w, 0.6, 1.4)); // miejscami słabiej, miejscami mocniej
+}
+// PIKSEL: nachylenie skóry; soft = wynik skinSoft, px = ile mm ma piksel na tej powierzchni. cav: 0 w linii … 1 na poletku, var: nachylenie zbyt drobne dla ekranu (idzie w chropowatość)
+vec3 skin(vec3 p, vec3 n, vec4 soft, float px, out float cav, out float var) {
+  float A = soft.w, f1 = smoothstep(SK_P0, SK_P1, SK_NET / px), f2 = smoothstep(SK_P0, SK_P1, SK_FINE / px);
+  vec3 g = soft.xyz, q = p * SK_LINE + soft.xyz * (0.9 / SK_A0); cav = 1.0; // lekko pofalowane linie
+  if (f1 > 0.0) { vec4 t = skNet(q / SK_NET, clamp(1.6 * px / SK_NET, 0.62, 0.9)); g += t.xyz * SK_A1 * f1 * A; cav -= (1.0 - t.w) * f1 * A * 0.8; }
+  if (f2 > 0.0) { vec4 t = skNet(q / SK_FINE + 41.0, clamp(1.6 * px / SK_FINE, 0.62, 0.9)); g += t.xyz * SK_A2 * f2 * A; cav -= (1.0 - t.w) * f2 * A * 0.5; }
+  var = A * A * 0.11 * (SK_A1 * SK_A1 * (1.0 - f1 * f1) + SK_A2 * SK_A2 * (1.0 - f2 * f2));
+  return g - n * dot(g, n); // tylko wzdłuż powierzchni
+}
+// chropowatość połysku powiększona o nachylenia, których ekran nie pokaże
+float skRough(float r, float var) { return pow(r * r * r * r + 2.0 * var, 0.25); }
+`;
+  const VS = HEAD + MESH + SKIN + `uniform float uPx, uSkin; centroid out vec4 vSk; layout(location=4) in float aCu; layout(location=5) in vec4 aSG; layout(location=6) in vec4 aSD; uniform mat4 uMVP; uniform vec4 uCol[${NG}]; uniform float uSel;
+centroid out vec3 vP; centroid out vec3 vN; centroid out float vAO; centroid out vec4 vC; out float vS; centroid out float vCu; out float vMo;
 void main() {
-  vP = pos(); vN = nor(); vD = aD; vAO = aG.y / 255.0; float e = aG.z / 255.0; int k = int(aG.x + 0.5);
-  // dwie świecące partie: na granicy po połowie, w środku tylko własny kolor; obok szarej kolor gaśnie na granicy (kolor już pomnożony przez krycie)
-  vec4 A = uCol[k], B = uCol[int(aG.w + 0.5)]; float both = min(A.a, B.a) / max(max(A.a, B.a), 0.001);
-  vC = vec4(A.rgb * A.a, A.a) * mix(e, 0.5 + 0.5 * e, both) + vec4(B.rgb * B.a, B.a) * (0.5 - 0.5 * e) * both;
-  float w = 1.0; for (int j = 0; j < 3; j++) { int q = int(aSG[j] + 0.5); if (q > 17) break; float a = min(A.a, uCol[q].a) / max(max(A.a, uCol[q].a), 0.001); w *= mix(smoothstep(0.0, 0.153, aSD[j]), 1.0, a); } vSo = w; vCu = aCu;
-  // ciemniej ku granicy, ale dwie partie tej samej barwy łączą się bez ciemnej linii: liczy się tylko odległość od granicy z inną barwą
-  float t = 1.0; bool any = false; vec3 a0 = A.rgb / max(length(A.rgb), 1e-4);
-  for (int j = 0; j < 3; j++) { int q = int(aSG[j] + 0.5); if (q > 17) break; any = true; vec4 Q = uCol[q]; float s = min(A.a, Q.a) / max(max(A.a, Q.a), 0.001) * smoothstep(0.985, 0.998, dot(a0, Q.rgb / max(length(Q.rgb), 1e-4))); t = min(t, mix(aSD[j], 1.0, s)); }
-  if (any) vD = max(aD, t);
-  vS = (k > 0 && k < 16 && abs(aG.x - uSel) < 0.5) ? e : 0.0;
+  vP = pos(); vN = nor(); vSk = skinSoft(vP, vN, uPx * (uMVP * vec4(vP, 1.0)).w); vSk *= uSkin; vMo = (0.034 * skNoise(vP / 27.0 + 5.0).w + 0.024 * skNoise(vP / 10.0 + 9.0).w + 0.026 * skNoise(vP / 4.6 + 3.0).w) * mix(0.35, 1.0, smoothstep(1.1, 0.45, uPx * (uMVP * vec4(vP, 1.0)).w)); /* z daleka prawie jednolita */ vAO = aG.y / 255.0; vCu = aCu;
+  // skąd partia bierze kolor: cztery najbliższe partie i ich udziały (tools/body_warmth.swift); uCol = ciepło, limonka 0/1, pełnia limonki, siła
+  vC = vec4(0.0); vS = 0.0; for (int j = 0; j < 4; j++) { int q = int(aSG[j] + 0.5); if (q == 0 || q > 17) continue; vec4 u = uCol[q]; float d = aSD[j] * u.a; vC += d * vec4(u.r, u.r * u.r, u.g, u.g * u.b); if (abs(aSG[j] - uSel) < 0.5) vS += aSD[j]; }
   gl_Position = uMVP * vec4(vP, 1.0);
 }`;
-  const FS = HEAD + LIGHT + `centroid in vec3 vP; centroid in vec3 vN; centroid in float vAO; centroid in vec4 vC; in float vS; in float vD; centroid in float vCu; in float vSo; out vec4 o; // centroid: bez jasnych kropek na obrysie
-uniform float uSelA, uRefl, uFade;
+  const FS = HEAD + LIGHT + SKIN + `centroid in vec4 vSk; centroid in vec3 vP; centroid in vec3 vN; centroid in float vAO; centroid in vec4 vC; in float vS; centroid in float vCu; in float vMo; out vec4 o; // centroid: bez jasnych kropek na obrysie
+uniform vec4 uEdge; uniform float uSelA, uRefl, uPx; // uPx: ile mm ma piksel w odległości 1 mm od kamery
+const vec3 LIME1 = vec3(0.150, 0.285, 0.010), LIME0 = vec3(0.040, 0.076, 0.008);
+vec4 warm(float T, float M, float cu) { // jedna skala ciepła: srebro → bursztyn → pomarańcz → czerwień
+T *= mix(0.84, 1.06, smoothstep(-0.55, 0.35, cu)); // ciepło siedzi w brzuścu, bruzdy chłodniejsze
+  float core = clamp(T / max(M, 0.01), 0.0, 1.0); // brzeg taki sam na każdym etapie; stygnąc, partia ciemnieje jak metal
+  vec3 hot = vec3(0.180, 0.034, 0.008); hot = mix(hot, vec3(0.200, 0.0075, 0.0065), smoothstep(0.52, 0.96, M));
+  vec3 c = exp(mix(log(vec3(0.128, 0.130, 0.135)), log(hot), smoothstep(0.10, 0.74, core))); float a = smoothstep(0.03, 0.40, core) * smoothstep(0.0, 0.06, T); return vec4(c * a, a * 0.96); }
 vec3 spec(vec3 n, vec3 v, vec3 l, float r, vec3 f0) { // połysk satynowego metalu (GGX)
   vec3 h = normalize(v + l); float nl = clamp(dot(n, l), 0.0, 1.0), nv = max(dot(n, v), 0.05), nh = clamp(dot(n, h), 0.0, 1.0), vh = clamp(dot(v, h), 0.0, 1.0), a = r * r, a2 = a * a;
   float d = nh * nh * (a2 - 1.0) + 1.0, k = (r + 1.0) * (r + 1.0) / 8.0;
@@ -87,38 +145,53 @@ void main() {
   if (uRefl > 0.5) { fade = 1.0 - smoothstep(0.0, 150.0, vP.z - (${FLOOR}.0)); if (fade <= 0.001) discard; fade *= fade * 0.20; }
   vec3 n = normalize(vN), nv = normalize((uView * vec4(n, 0.0)).xyz), V = normalize(-(uView * vec4(vP, 1.0)).xyz);
   if (dot(nv, V) < 0.0) nv = normalize(nv - 2.0 * dot(nv, V) * V);
-  float NV = clamp(dot(nv, V), 0.0, 1.0), ao = sqrt(0.17 + 0.83 * vAO * vAO); // najgłębsze miejsca miękkie, nie czarne; jak w GSiłce
+  // skóra: nm = kierunek bez reliefu, nv = z reliefem (połysk), nd = pół na pół (światło rozchodzi się pod skórą i zmiękcza drobne cienie)
+  vec3 nm = nv; float skC = 1.0, skV = 0.0;
+  if (uRefl < 0.5) { float zc = -(uView * vec4(vP, 1.0)).z; vec3 g = (uView * vec4(skin(vP, n, vSk, uPx * zc / clamp(dot(nm, V), 0.25, 1.0), skC, skV), 0.0)).xyz; nv = normalize(nm - g * (0.95 + 0.30 * clamp((vC.r + vC.b) * 2.0, 0.0, 1.0)) * mix(1.0, 0.55, exp(-abs(dot(nm, normalize((uView * vec4(uKey, 0.0)).xyz)) - 0.12) / 0.17))); }
+  vec3 nd = normalize(mix(nm, nv, 0.75));
+  float NV = clamp(dot(nm, V), 0.0, 1.0), ao = sqrt(0.17 + 0.83 * vAO * vAO); // najgłębsze miejsca miękkie, nie czarne; jak w GSiłce
   vec3 kv = normalize((uView * vec4(uKey, 0.0)).xyz);
-  float sd = mix(1.0, shade(vP + n * 5.0, 0.0030), smoothstep(0.0, 0.45, dot(nv, kv))); // tam, gdzie powierzchnia i tak odwraca się od lampy, cień gaśnie: jego brzeg nie tnie pleców twardą linią
+  float sw = smoothstep(0.0, 0.45, dot(nm, kv)), sd = sw > 0.0 ? mix(1.0, shade(vP + n * 4.0, n, 0.0032), sw) : 1.0; // tam, gdzie powierzchnia i tak odwraca się od lampy, cień gaśnie: jego brzeg nie tnie pleców twardą linią
   // wariant 4 „cień + rzeźba + kolor” (Greg, 2026-12-25): matowa skóra; kolor ciemnieje ku krawędzi partii, na zagięciach i w bruzdach, a obok szarej partii wsiąka w skórę
-  float sel = vS * uSelA; vec4 tn = mix(vC * vSo, vec4(0.207, 0.395, 0.011, 0.94), sel); // stuknięta partia: ta sama limonka i rzeźba co podświetlona
-  { float m = max(max(tn.r, max(tn.g, tn.b)), 0.001), og = step(tn.g, tn.r) * smoothstep(0.10, 0.20, tn.g / m); tn.rgb = mix(tn.rgb * mix(vec3(1.0), tn.rgb / m, 0.45 - 0.27 * og) * (0.80 + 0.06 * og), mix(tn.rgb, vec3(m), 0.012) * 1.06, smoothstep(0.0, 0.9, vD)); } // lekki gradient w partii, jak grade() w BodyRenderer.swift
-  vec3 base = vec3(0.066, 0.068, 0.073) * (1.0 - tn.a) + tn.rgb * (1.0 - uFade * (1.0 - smoothstep(0.0, 0.8, vD))) * mix(0.38, 1.0, pow(NV, 1.3)) * mix(0.64, 1.0, ao * ao);
-  float cu = clamp(vCu, -1.0, 1.0); base *= pow(cu > 0.0 ? 1.0 + 0.80 * cu : 0.42 + 0.58 * exp(1.81 * cu), 1.0 + 1.2 * tn.a); // grzbiety mięśni jaśniejsze, bruzdy ciemniejsze; w kolorze mocniej, bo jasna limonka gubiła rzeźbę
-  float cav = ao * ao * ao, kd = pow(clamp((dot(nv, kv) + 0.14) / 1.14, 0.0, 1.0), 1.55) * mix(mix(0.46, 0.56, tn.a), 1.0, sd); // światło zawija się za krawędź
+  float sel = smoothstep(0.10, 0.40, vS) * uSelA, sCu = smoothstep(-0.55, 0.35, clamp(vCu, -1.0, 1.0)); // stuknięta partia: ta sama głębia i miękki brzeg co regeneracja
+  vec3 lime = exp(mix(log(vec3(0.128, 0.130, 0.135)), log(vec3(0.105, 0.195, 0.009)), smoothstep(0.10, 0.70, vS * mix(0.86, 1.06, sCu)))); vec4 tn = warm(vC.r, vC.g / max(vC.r, 0.01), clamp(vCu, -1.0, 1.0));
+  { float g = vC.b * mix(0.86, 1.06, sCu), a = smoothstep(0.05, 0.42, g); vec3 w = exp(mix(log(vec3(0.128, 0.130, 0.135)), log(mix(LIME0, LIME1, clamp(vC.a / max(vC.b, 0.01), 0.0, 1.0))), smoothstep(0.10, 0.70, g))); tn = mix(tn, vec4(w, 0.96), a); } // obrazki mięśni: pracująca partia limonkowa, pomocnicza ciemna
+  tn = mix(tn, vec4(lime, 0.96), sel);
+  vec3 base = vec3(0.0672, 0.0680, 0.0704) * (1.0 + vMo) * (1.0 - tn.a) + tn.rgb * mix(0.38, 1.0, pow(NV, 1.3)) * mix(0.64, 1.0, ao * ao);
+  float cu = clamp(vCu, -1.0, 1.0); base *= pow(cu > 0.0 ? 1.0 + mix(0.50, 0.80, tn.a) * cu : mix(mix(0.62, 0.50, tn.a), 1.0, exp(1.81 * cu)), 1.0 + 1.2 * tn.a); // szara skóra: bruzdę rysuje kształt i światło, nie ciemna smuga; // grzbiety mięśni jaśniejsze, bruzdy ciemniejsze; w kolorze mocniej, bo jasna limonka gubiła rzeźbę
+  base *= mix(1.0, skC, 0.10 + 0.05 * tn.a) * (1.012 + 0.010 * tn.a); // w liniach skóry odrobinę ciemniej
+  vec3 kw = vec3(0.236, 0.228, 0.225), kc = pow(clamp((dot(nd, kv) + kw) / (1.0 + kw), 0.0, 1.0), vec3(1.42)) * mix(mix(0.56, 0.58, tn.a), 1.0, sd); // czerwień sięga pod skórą odrobinę dalej w cień niż błękit
+  float cav = ao * ao * ao, kd = kc.g; // światło zawija się za krawędź
   vec3 fillD = normalize(vec3(0.92, 0.10, 0.38)), topD = normalize(vec3(0.0, 0.95, 0.30));
-  vec3 L = vec3(1.0, 0.975, 0.94) * mix(6.4, 2.4, tn.a) * kd * mix(0.34, 1.0, ao * ao);
-  float term = smoothstep(0.0, 0.25, kd) * (1.0 - smoothstep(0.25, 0.75, kd)); L += term * tn.a * 0.30 * (tn.rgb / max(max(tn.r, max(tn.g, tn.b)), 0.001)); // na granicy cienia kolor głębszy, jak w żywej tkance
-  L += vec3(0.74, 0.80, 0.92) * 0.27 * clamp(dot(nv, fillD) * 0.6 + 0.4, 0.0, 1.0) * mix(0.35, 1.0, cav);   // w głębokim cieniu zostaje trochę światła, więc fałd nie jest czarną plamą
-  L += vec3(0.86, 0.90, 1.0) * 0.17 * (nv.y * 0.3 + 0.7) * mix(0.5, 1.0, cav);
-  L += vec3(0.86, 0.91, 1.0) * 0.60 * clamp(dot(nv, normalize(vec3(0.55, -0.62, 0.45))), 0.0, 1.0) * mix(0.35, 1.0, ao * ao);   // blenda z dołu po prawej: spód pośladków i pach nie jest czarną plamą
+  vec3 L = vec3(1.0, 0.975, 0.94) * mix(6.4, 2.4, tn.a) * kc * mix(0.34, 1.0, ao * ao);
+  float term = smoothstep(0.0, 0.25, kd) * (1.0 - smoothstep(0.25, 0.75, kd)); L += term * (1.0 - tn.a) * vec3(0.02, 0.004, 0.0); // szara skóra: na granicy cienia odrobina ciepła
+  L += term * tn.a * 0.30 * (tn.rgb / max(max(tn.r, max(tn.g, tn.b)), 0.001)); // na granicy cienia kolor głębszy, jak w żywej tkance
+  vec3 ns = normalize(mix(nm, nv, 1.35)); float ff = clamp(dot(ns, fillD) * 0.86 + 0.14, 0.0, 1.0); L += vec3(0.91, 0.895, 0.89) * 0.86 * ff * sqrt(ff) * mix(0.35, 1.0, cav);   // w głębokim cieniu zostaje trochę światła, więc fałd nie jest czarną plamą
+  L += vec3(0.94, 0.93, 0.94) * 0.24 * (ns.y * 0.35 + 0.65) * mix(0.5, 1.0, cav);
+  L += vec3(0.94, 0.94, 0.96) * 0.62 * clamp(dot(ns, normalize(vec3(0.55, -0.55, 0.52))), 0.0, 1.0) * mix(0.35, 1.0, ao * ao);   // blenda z dołu po prawej: spód pośladków i pach nie jest czarną plamą
   vec3 c = base * L, f0 = mix(vec3(0.040), base, 0.20);
-  c *= mix(vec3(1.0), mix(vec3(0.70, 0.90, 1.25), vec3(1.16, 1.0, 0.80), smoothstep(0.05, 0.75, clamp(kd * sd, 0.0, 1.0))), tn.a * 0.85 * step(tn.r, tn.g)); // limonka: w świetle cieplejsza, w cieniu głębsza
-  c += spec(nv, V, kv, 0.40, f0) * vec3(1.0, 0.98, 0.95) * mix(vec3(1.0), tn.rgb / max(max(tn.r, max(tn.g, tn.b)), 0.001) * 0.7 + 0.24, tn.a) * 2.2 * mix(0.06, 1.0, sd) * cav * smoothstep(-0.55, -0.05, cu);
+  c *= mix(vec3(1.0), mix(vec3(0.70, 0.90, 1.25), vec3(1.16, 1.0, 0.80), smoothstep(0.05, 0.75, clamp(kd * sd, 0.0, 1.0))), tn.a * 0.40 * max(sel, step(0.05, vC.b))); // limonka: w świetle cieplejsza, w cieniu głębsza
+  float zone = 0.5 + 0.5 * sin(vP.x * 0.071 + 1.7 * sin(vP.z * 0.043)) * sin(vP.z * 0.057 + 1.3 * sin(vP.y * 0.061 + vP.x * 0.03)), tight = smoothstep(0.02, 0.45, cu); // tight: skóra napięta na kości i brzuścu lśni mocniej
+  float sh = mix(0.62, 1.0, skC); // w linii połysk gaśnie
+  c += (spec(nv, V, kv, skRough(mix(0.34, 0.29, tight), skV + 0.0012), f0) * mix(0.28, 0.48, max(zone * 0.6, tight)) * sh + spec(nd, V, kv, mix(0.46, 0.40, zone), f0) * 0.74) * // dwa płaty: węższy łamie się na fakturze, szeroki leży gładko na bryle
+     vec3(1.0, 0.98, 0.95) * mix(vec3(1.0), tn.rgb / max(max(tn.r, max(tn.g, tn.b)), 0.001) * 0.7 + 0.24, tn.a) * 2.2 * mix(0.06, 1.0, sd) * cav * mix(0.35, 1.0, smoothstep(-0.9, 0.0, cu));
   c += spec(nv, V, topD, 0.66, f0) * vec3(0.92, 0.95, 1.0) * 0.4 * cav;
-  c += spec(nv, V, fillD, 0.62, f0) * vec3(0.82, 0.89, 1.0) * mix(0.26, 0.16, tn.a) * cav;
-  float rim = pow(1.0 - NV, 3.0), rl = clamp(dot(nv, normalize(vec3(-0.70, 0.25, -0.67))) + 0.35, 0.0, 1.0), rr = clamp(dot(nv, normalize(vec3(0.80, 0.25, -0.55))) + 0.35, 0.0, 1.0);
+  c += (spec(nv, V, fillD, 0.42, f0) * 0.34 + spec(nv, V, normalize(vec3(0.62, -0.12, 0.77)), 0.40, f0) * 0.30 * (1.0 - 0.75 * kd * sd)) * vec3(0.97, 0.98, 1.0) * mix(1.0, 0.6, tn.a) * cav;
+  float rim = pow(1.0 - clamp(dot(normalize(mix(nm, nv, 0.45)), V), 0.0, 1.0), 4.6), rl = clamp(dot(nm, normalize(vec3(-0.70, 0.25, -0.67))) + 0.35, 0.0, 1.0), rr = clamp(dot(nm, normalize(vec3(0.80, 0.25, -0.55))) + 0.35, 0.0, 1.0);
   vec3 hue = mix(vec3(1.0), tn.rgb / max(max(tn.r, max(tn.g, tn.b)), 0.001), tn.a * 0.86); // na świecącej partii kontra ma jej odcień; biała robiła szare smugi
-  c += rim * cav * cav * hue * (vec3(0.90, 0.95, 1.0) * 0.55 * rl + vec3(0.62, 0.80, 1.0) * 1.25 * rr) * mix(1.0, 0.8, tn.a);
-  c += vec3(0.20, 0.42, 0.02) * sel * (0.05 + 0.45 * pow(1.0 - NV, 2.0));
+  c += rim * cav * mix(0.12, 1.0, smoothstep(0.55, 0.96, vAO)) * mix(0.6, 1.0, smoothstep(-0.9, 0.2, cu)) * hue * (vec3(0.95, 0.97, 1.0) * 0.17 * rl + vec3(0.92, 0.95, 1.0) * 0.27 * rr) * mix(1.0, 0.8, tn.a);
+  c += vec3(0.060, 0.120, 0.003) * sel * smoothstep(0.5, 1.0, vS) * sCu * pow(NV, 2.2);
+  { float g = smoothstep(0.50, 1.0, vC.r) * smoothstep(-0.35, 0.45, cu) * pow(NV, 2.2) * (1.0 - sel); c += g * vec3(0.34, 0.040, 0.004); }
   c = tone(c); c = mix(c, c * smoothstep(0.0, 1.0, (${CUT}.0 - vP.z) / 34.0 + 0.10), 0.85); // szyja gaśnie, zamiast kończyć się cięciem
+  vec2 eq = gl_FragCoord.xy / uEdge.z, er = vec2((uEdge.x - gl_FragCoord.x) / uEdge.z, (uEdge.y - gl_FragCoord.y) / uEdge.z - 0.35); // po przybliżeniu ręka i szyja gasną przed brzegiem karty, zamiast kończyć się cięciem
+  fade *= 1.0 - uEdge.w * (1.0 - smoothstep(0.0, 1.0, eq.x) * smoothstep(0.0, 1.0, er.x) * smoothstep(0.0, 1.0, eq.y) * smoothstep(0.0, 1.0, er.y));
   o = vec4(srgb(c) * fade, fade);
 }`;
   // Podłoga: plama światła, na której leży prawdziwy cień sylwetki.
   const GVS = HEAD + `layout(location=0) in vec2 aQ; uniform mat4 uMVP; out vec2 vQ; out vec3 vP;
 void main() { vQ = aQ; vP = vec3(aQ * 430.0, ${FLOOR}.0); gl_Position = uMVP * vec4(vP, 1.0); }`;
-  const GFS = HEAD + LIGHT + `in vec2 vQ; in vec3 vP; out vec4 o;
-void main() { float pool = pow(1.0 - smoothstep(0.0, 1.0, length(vQ)), 1.7), a = 0.45 * pool; vec3 c = vec3(0.52, 0.56, 0.62) * 0.444 * mix(0.18, 1.0, shade(vP, 0.002)); o = vec4(srgb(c) * a, a); }`;
+  const GFS = HEAD + LIGHT + `uniform vec4 uFoot; in vec2 vQ; in vec3 vP; out vec4 o;
+void main() { if (dot(vQ, vQ) > 0.98) discard; float pool = pow(1.0 - smoothstep(0.0, 1.0, length(vQ)), 1.7), a = 0.45 * pool; vec3 c = vec3(0.52, 0.56, 0.62) * 0.444 * mix(0.18, 1.0, shade(vP, vec3(0, 0, 1), 0.002)); vec2 fp = vec2(abs(vP.x), vP.y), ab = uFoot.zw - uFoot.xy; float ft = clamp(dot(fp - uFoot.xy, ab) / dot(ab, ab), 0.0, 1.0), fd = length(fp - uFoot.xy - ab * ft) - mix(24.0, 36.0, ft), touch = 0.82 * exp(-pow(max(fd, 0.0) / 15.0, 1.2)); o = vec4(srgb(c) * a * (1.0 - touch), max(a, 0.75 * touch)); }`;
   // Dotyk: numer partii bez rozmycia między wierzchołkami (flat).
   const PVS = HEAD + MESH + `uniform mat4 uMVP; flat out float vG; out float vZ;
 void main() { vec3 p = pos(); vZ = p.z; vG = (aG.x > 0.5 && aG.x < 15.5) ? aG.x : 0.0; gl_Position = uMVP * vec4(p, 1.0); }`;
@@ -132,7 +205,7 @@ void main() {
   if (min(vF, 1.0 - vF) * 2.0 > uProg) discard;
   vec3 nv = normalize((uView * vec4(vN, 0.0)).xyz), V = normalize(-(uView * vec4(vP, 1.0)).xyz), kv = normalize((uView * vec4(uKey, 0.0)).xyz);
   if (dot(nv, V) < 0.0) discard;
-  float sd = shade(vP + vN * 4.0, 0.002), m = mod(vD, 10.0), big = mod(vD, 50.0);
+  float sd = shade(vP + vN * 4.0, normalize(vN), 0.002), m = mod(vD, 10.0), big = mod(vD, 50.0);
   float t = 1.0 - smoothstep(0.7, 0.7 + w, min(m, 10.0 - m)), T = 1.0 - smoothstep(1.0, 1.0 + w, min(big, 50.0 - big));
   float ink = max(t * step(0.25, vE), T * step(-0.35, vE)) * clamp(1.6 - w * 0.55, 0.0, 1.0);
   vec3 b = mix(uC, vec3(0.02, 0.03, 0.01), ink * 0.85);
@@ -220,7 +293,7 @@ void main() {
     for (const t of [raf, tapeT, colT]) if (t) cancelAnimationFrame(t);
     raf = tapeT = 0; colT = tween = gest = null; vel = 0; ptrs.clear();
     canvas.remove();
-    state = null; model = loading = fbo = canvas = null; wasLost = true; sel = -1;
+    state = null; model = loading = fbo = canvas = shKey = null; wasLost = true; sel = -1;
     const again = () => { if (slotEl && slotEl.isConnected) api.mount(slotEl, regenRs, null, { mode, tags: tagList }); };
     if (document.visibilityState === 'hidden') document.addEventListener('visibilitychange', again, { once: true }); else again();
   }
@@ -233,11 +306,11 @@ void main() {
       const opt = { antialias: true, alpha: true };
       gl = canvas.getContext('webgl2', opt);
       if (!gl || typeof DecompressionStream === 'undefined') return false;
-      const SH = ['uView', 'uLight', 'uKey', 'uShD'];
-      prog = program(VS, FS, ['uMVP', 'uLo', 'uSc', 'uCol', 'uSel', 'uSelA', 'uRefl', 'uFade', ...SH], U);
+      const SH = ['uView', 'uLight', 'uKey', 'uShD', 'uShN'];
+      prog = program(VS, FS, ['uMVP', 'uLo', 'uSc', 'uCol', 'uSel', 'uSelA', 'uRefl', 'uEdge', 'uPx', 'uSkin', ...SH], U);
       pprog = program(PVS, PFS, ['uMVP', 'uLo', 'uSc'], PU);
       tprog = program(TVS, TFS, ['uMVP', 'uProg', 'uC', ...SH], TU);
-      gprog = program(GVS, GFS, ['uMVP', ...SH], GU);
+      gprog = program(GVS, GFS, ['uMVP', 'uFoot', ...SH], GU);
       sprog = program(SVS, SFS, ['uLight', 'uLo', 'uSc'], SU);
       gvao = gl.createVertexArray(); gl.bindVertexArray(gvao);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -262,12 +335,12 @@ void main() {
   }
 
   // ---------- Model z pliku figure.bin ----------
-  // SLW2 (po rozpakowaniu gzip, zapis: tools/pack_figure.py): 'SLW1', nV, nT (uint32), lo[3], skala (float32); potem różnice
+  // SLW3 (po rozpakowaniu gzip, zapis: tools/pack_figure.py): 'SLW3', nV, nT (uint32), lo[3], skala (float32); potem różnice
   // w zygzaku, bajty osobno: pozycja x, y, z (16 bitów), normalna (ośmiościan, 2 × 12 bitów), partia, światło (AO),
-  // pewność partii, krzywizna, pasy przy granicach (po 8), trójkąty: ile wierzchołków wstecz od najnowszego (0 = nowy, 24 bity).
+  // krzywizna, cztery partie i ich udziały (po 8), trójkąty: ile wierzchołków wstecz od najnowszego (0 = nowy, 24 bity).
   function parse(buf, fem) {
     const dv = new DataView(buf), B = new Uint8Array(buf);
-    if (String.fromCharCode(B[0], B[1], B[2], B[3]) !== 'SLW2') throw new Error('zły plik');
+    if (String.fromCharCode(B[0], B[1], B[2], B[3]) !== 'SLW3') throw new Error('zły plik');
     const nV = dv.getUint32(4, true), nT = dv.getUint32(8, true), lo = [12, 16, 20].map((o) => dv.getFloat32(o, true)), sc = dv.getFloat32(24, true);
     let off = 28;
     const col = (out, st, at, bits, map) => {
@@ -278,17 +351,15 @@ void main() {
     const P = new Uint16Array(nV * 4), N = new Int16Array(nV * 2), G = new Uint8Array(nV * 4), F = new Uint32Array(nT * 3), C = new Int8Array(nV), n12 = (p) => Math.max(-32767, (p << 4) + 8 - 32768);
     for (let c = 0; c < 3; c++) col(P, 4, c, 16);
     for (let c = 0; c < 2; c++) col(N, 2, c, 12, n12);
-    for (let c = 0; c < 3; c++) col(G, 4, c, 8);
+    for (let c = 0; c < 2; c++) col(G, 4, c, 8);
     col(C, 1, 0, 8); // krzywizna: −127 bruzda, +127 grzbiet
-    // Pasy przy granicach partii, policzone na Macu (tools/figure_bands.swift, ta sama metoda co w GSiłce): partia za najbliższą
-    // granicą, odległość od granicy (0 na linii, 255 od 40 mm), trzy najbliższe sąsiednie partie i droga do nich (255 od 40 mm).
-    const D = new Uint8Array(nV), SG = new Uint8Array(nV * 4), SD = new Uint8Array(nV * 4);
-    col(G, 4, 3, 8); col(D, 1, 0, 8);
-    for (let c = 0; c < 3; c++) col(SG, 4, c, 8);
-    for (let c = 0; c < 3; c++) col(SD, 4, c, 8);
+    // Kolor rozlany po powierzchni (tools/body_warmth.swift, to samo w GSiłce): cztery partie, z których punkt bierze kolor, i ich udziały.
+    const SG = new Uint8Array(nV * 4), SD = new Uint8Array(nV * 4);
+    for (let c = 0; c < 4; c++) col(SG, 4, c, 8);
+    for (let c = 0; c < 4; c++) col(SD, 4, c, 8);
     const n = nT * 3; let top = 0;
     for (let i = 0; i < n; i++) { const d = B[off + i] | B[off + n + i] << 8 | B[off + 2 * n + i] << 16; F[i] = d ? top - d : top++; }
-    // Lżejsza siatka na czas ruchu (jak w GSiłce, tools/bake_body_light.swift): w kostce 2,4 mm zostaje jeden wierzchołek. Pary w jednym miejscu
+    // Dwie lżejsze siatki: na czas ruchu (kostka 3,6 mm) oraz na cień i odbicie (6 mm); w kostce zostaje jeden wierzchołek. Pary w jednym miejscu
     // (granice partii) stoją, więc nic się nie rozszczelnia; kierunek powierzchni w kluczu nie pozwala skleić dwóch stron palca.
     const T = 1 << 22, tab = new Int32Array(T).fill(-1), rep = new Int32Array(nV), mix = (a, b, c) => (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) >>> 0;
     for (let i = 0; i < nV; i++) {
@@ -296,8 +367,10 @@ void main() {
       while ((j = tab[h]) >= 0 && (P[j * 4] !== a || P[j * 4 + 1] !== b || P[j * 4 + 2] !== c)) h = h + 1 & T - 1;
       if (j < 0) tab[h] = i; else rep[i] = rep[j] = -1;
     }
-    tab.fill(-1);
-    const cell = 2.4 / sc, K = new Int32Array(nV * 2), sum = new Float64Array(nV * 4), best = new Float64Array(nV).fill(Infinity); // K = klucz kostki, sumy leżą pod pierwszym wierzchołkiem kostki
+    const seam = Uint8Array.from(rep, (x) => (x < 0 ? 1 : 0));
+    const lod = (mm) => {
+    tab.fill(-1); for (let i = 0; i < nV; i++) rep[i] = seam[i] ? -1 : 0;
+    const cell = mm / sc, K = new Int32Array(nV * 2), sum = new Float64Array(nV * 4), best = new Float64Array(nV).fill(Infinity); // K = klucz kostki, sumy leżą pod pierwszym wierzchołkiem kostki
     const box = new Int32Array(nV);
     for (let i = 0; i < nV; i++) if (rep[i] >= 0) {
       const x = P[i * 4], y = P[i * 4 + 1], z = P[i * 4 + 2], e = N[i * 2], f = N[i * 2 + 1];
@@ -312,22 +385,25 @@ void main() {
     for (let i = 0; i < nV; i++) rep[i] = rep[i] < 0 ? i : pick[box[i]];
     let nL = 0; const L = new Uint32Array(n);
     for (let i = 0; i < n; i += 3) { const a = rep[F[i]], b = rep[F[i + 1]], c = rep[F[i + 2]]; if (a !== b && b !== c && c !== a) { L[nL++] = a; L[nL++] = b; L[nL++] = c; } }
-    const I = new Uint32Array(n + nL); I.set(F); I.set(L.subarray(0, nL), n); // jeden bufor: gęsta, za nią lekka
-    return { nT, nL, P, G, N, I, D, C, SG, SD, lo, sc, tapes: buildTapes(P, lo, sc, fem) };
+    return L.slice(0, nL);
+    };
+    const A = lod(3.6), Z = lod(6), nL = A.length, nS = Z.length;
+    const I = new Uint32Array(n + nL + nS); I.set(F); I.set(A, n); I.set(Z, n + nL); // jeden bufor: gęsta, na ruch, na cień
+    return { nT, nL, nS, P, G, N, I, C, SG, SD, lo, sc, tapes: buildTapes(P, lo, sc, fem) };
   }
   function upload(m) {
     const buf = (data, target = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); (m.bufs = m.bufs || []).push(b); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); };
     const at = (l, size, type, norm, stride, o = 0) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, type, norm, stride, o); };
     m.vao = gl.createVertexArray(); gl.bindVertexArray(m.vao);
-    buf(m.P); at(0, 3, gl.UNSIGNED_SHORT, false, 8); buf(m.N); at(1, 2, gl.SHORT, true, 4); buf(m.G); at(2, 4, gl.UNSIGNED_BYTE, false, 4); buf(m.D); at(3, 1, gl.UNSIGNED_BYTE, true, 1);
-    buf(m.C); at(4, 1, gl.BYTE, true, 1); buf(m.SG); at(5, 3, gl.UNSIGNED_BYTE, false, 4); buf(m.SD); at(6, 3, gl.UNSIGNED_BYTE, true, 4);
+    buf(m.P); at(0, 3, gl.UNSIGNED_SHORT, false, 8); buf(m.N); at(1, 2, gl.SHORT, true, 4); buf(m.G); at(2, 4, gl.UNSIGNED_BYTE, false, 4);
+    buf(m.C); at(4, 1, gl.BYTE, true, 1); buf(m.SG); at(5, 4, gl.UNSIGNED_BYTE, false, 4); buf(m.SD); at(6, 4, gl.UNSIGNED_BYTE, true, 4);
     buf(m.I, gl.ELEMENT_ARRAY_BUFFER);
     m.tvao = gl.createVertexArray(); gl.bindVertexArray(m.tvao);
     buf(m.tapes.data); at(0, 4, gl.FLOAT, false, 32); at(1, 4, gl.FLOAT, false, 32, 16);
     gl.bindVertexArray(null);
     m.z = Array.from({ length: NG }, () => [Infinity, -Infinity]); // wysokość partii — do kadru w still()
     for (let i = 0; i < m.G.length; i += 4) { const q = m.z[Math.min(NG - 1, m.G[i])], z = m.lo[2] + m.P[i + 2] * m.sc; if (z < q[0]) q[0] = z; if (z > q[1]) q[1] = z; }
-    m.tapes.data = m.P = m.N = m.G = m.D = m.I = m.C = m.SG = m.SD = null; // dane siedzą już w karcie graficznej
+    m.tapes.data = m.P = m.N = m.G = m.I = m.C = m.SG = m.SD = null; // dane siedzą już w karcie graficznej
   }
   // 2.7.0 (6e, szybszy start): model liczy osobny wątek z tym samym kodem parse/buildTapes (ok. 0,2 s na Macu, więcej
   // na iPhonie) — ekran i animacje nie przycinają. Bez wątku (albo przy jego błędzie): liczenie tutaj, po klatce.
@@ -337,7 +413,7 @@ void main() {
       let w = null, url = '';
       try {
         const src = `'use strict';const TAPES=${JSON.stringify(TAPES)};${buildTapes};${parse};` +
-          'onmessage=(e)=>{try{const m=parse(e.data.buf,e.data.fem);postMessage(m,[m.P.buffer,m.G.buffer,m.N.buffer,m.D.buffer,m.I.buffer,m.C.buffer,m.SG.buffer,m.SD.buffer,m.tapes.data.buffer]);}' +
+          'onmessage=(e)=>{try{const m=parse(e.data.buf,e.data.fem);postMessage(m,[m.P.buffer,m.G.buffer,m.N.buffer,m.I.buffer,m.C.buffer,m.SG.buffer,m.SD.buffer,m.tapes.data.buffer]);}' +
           'catch(x){postMessage({err:String(x&&x.message||x)});}};';
         url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
         w = new Worker(url);
@@ -405,34 +481,40 @@ void main() {
     return { mvp: mul(P, view), view, key, light };
   }
   const FLIP = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 2 * FLOOR, 1]); // odbicie w podłodze
-  function lit(U1, m) { gl.uniformMatrix4fv(U1.uMVP, false, m.mvp); gl.uniformMatrix4fv(U1.uView, false, m.view); gl.uniformMatrix4fv(U1.uLight, false, m.light); gl.uniform3fv(U1.uKey, m.key); gl.uniform1i(U1.uShD, 0); }
-  let drawT = 0, restT = 0;
+  function lit(U1, m) { gl.uniformMatrix4fv(U1.uMVP, false, m.mvp); gl.uniformMatrix4fv(U1.uView, false, m.view); gl.uniformMatrix4fv(U1.uLight, false, m.light); gl.uniform3fv(U1.uKey, m.key); gl.uniform1i(U1.uShD, 0); gl.uniform1i(U1.uShN, shN); }
+  let restT = 0, shKey = null, shN = 32;
+  const rest = () => { if (raf || tapeT || colT) restT = setTimeout(rest, 130); else draw(2); }; // ruch jeszcze trwa → czekam
+  // off: 1 = obrazek poza ekranem, 2 = postój (gęsta siatka)
   function draw(off) {
     if (!state || !model || (!canvas.isConnected && off !== 1)) return;
     // Bez przybliżenia pionowy ruch palca przewija stronę; po przybliżeniu cały dotyk należy do sylwetki.
     const ta = zoom > 1.01 ? 'none' : 'pan-y';
     if (canvas.style.touchAction !== ta) canvas.style.touchAction = ta;
     if (off !== 1) resize();
-    const m = matrices(), light = () => gl.drawElements(gl.TRIANGLES, model.nL, gl.UNSIGNED_INT, model.nT * 12);
-    // W ruchu (klatki jedna za drugą) lżejsza siatka, a gdy sylwetka stanie, jeszcze raz gęsta. Cień i odbicie zawsze z lżejszej.
-    const now = performance.now(), fast = off === 1 ? canvas.height < 1000 : now - drawT < 100; clearTimeout(restT); if (off !== 1) { drawT = now; if (fast) restT = setTimeout(() => { drawT = 0; draw(); }, 130); }
+    const m = matrices(), part = (n, at) => gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, at * 4), low = () => part(model.nS, model.nT * 3 + model.nL);
+    // BUILD 42: gęsta siatka tylko raz, gdy sylwetka stoi od 130 ms; w ruchu zawsze lżejsza (dawniej wolna klatka włączała gęstą i było coraz wolniej).
+    const fast = off === 1 ? canvas.height < 1000 : off !== 2; if (off !== 1) { clearTimeout(restT); if (fast) restT = setTimeout(rest, 130); }
+    shN = off || !fast ? 32 : 14;
     gl.disable(gl.BLEND); gl.depthMask(true);
-    // cień
+    // cień: zależy tylko od obrotu, więc bez obrotu zostaje z poprzedniej klatki
+    if (!shKey || shKey[0] !== model || shKey[1] !== yaw) { shKey = [model, yaw];
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, shFb); gl.viewport(0, 0, SHN, SHN); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(sprog); gl.uniformMatrix4fv(SU.uLight, false, m.light); gl.uniform3fv(SU.uLo, model.lo); gl.uniform1f(SU.uSc, model.sc);
-    gl.bindVertexArray(model.vao); light();
+    gl.bindVertexArray(model.vao); low(); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shTex);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     // odbicie → podłoga → ciało
     gl.useProgram(prog); lit(U, m); gl.uniform3fv(U.uLo, model.lo); gl.uniform1f(U.uSc, model.sc); gl.uniform4fv(U.uCol, cols);
+    gl.uniform1f(U.uSkin, wanted() === 'figure-f.bin' ? 0.95 : 1);
+    gl.uniform1f(U.uPx, 2 * Math.tan(FOV / 2) / (zoom * canvas.height)); // skóra: szczegół drobniejszy niż piksel gaśnie
     gl.uniform1f(U.uSel, sel); gl.uniform1f(U.uSelA, sel > 0 ? pulse : 0);
-    gl.uniform1f(U.uFade, 0.22 + 0.38 * (0.5 + 0.5 * Math.cos(yaw))); // przód 0,6, tył 0,22 (Greg: na plecach mocniejszy robił smugi)
-    gl.uniformMatrix4fv(U.uMVP, false, mul(m.mvp, FLIP)); gl.uniform1f(U.uRefl, 1); light();
-    gl.useProgram(gprog); lit(GU, m); gl.depthMask(false); gl.bindVertexArray(gvao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true);
-    gl.useProgram(prog); gl.uniformMatrix4fv(U.uMVP, false, m.mvp); gl.uniform1f(U.uRefl, 0); gl.bindVertexArray(model.vao); if (fast) light(); else gl.drawElements(gl.TRIANGLES, model.nT * 3, gl.UNSIGNED_INT, 0);
-    lastMvp = m.mvp;
+    { const k = Math.min(1, Math.max(0, (zoom - 1) / 0.12)); gl.uniform4f(U.uEdge, canvas.width, canvas.height, canvas.width * 0.035, off === 1 ? 0 : k * k * (3 - 2 * k)); }
+    gl.uniformMatrix4fv(U.uMVP, false, mul(m.mvp, FLIP)); gl.uniform1f(U.uRefl, 1); gl.disable(gl.BLEND); gl.bindVertexArray(model.vao); low(); gl.enable(gl.BLEND);
+    gl.useProgram(gprog); lit(GU, m); gl.uniform4fv(GU.uFoot, S.sex === 'F' ? [72, 82, 128, -92] : [116, 92, 178, -76]); gl.depthMask(false); gl.bindVertexArray(gvao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true);
+    gl.useProgram(prog); gl.uniformMatrix4fv(U.uMVP, false, m.mvp); gl.uniform1f(U.uRefl, 0); gl.disable(gl.BLEND); gl.bindVertexArray(model.vao); if (fast) part(model.nL, model.nT * 3); else part(model.nT * 3, 0);
+    gl.enable(gl.BLEND); lastMvp = m.mvp;
     if (mode === 'meas') { drawTapes(m); placeTags(); }
     gl.bindVertexArray(null);
   }
@@ -496,24 +578,31 @@ void main() {
         const run = (now) => {
           const k = Math.min(1, Math.max(0, (now - t0) / D));
           tapeProg = 1 - (1 - k) ** 3;
-          draw();
+          if (!raf) draw(); // sylwetka jeszcze się ustawia → tę klatkę rysuje step()
           if (k < 1 && canvas.isConnected) tapeT = requestAnimationFrame(run);
-          else if (tagsEl) { tapeProg = 1; draw(); tagsEl.classList.add('show'); }
+          else tapeT = 0;
+          if (!tapeT && tagsEl) { tapeProg = 1; draw(); tagsEl.classList.add('show'); }
         };
         tapeT = requestAnimationFrame(run);
       } else { tapeProg = 1; tagsEl.classList.add('show'); draw(); }
     } else {
-      cancelAnimationFrame(tapeT);
+      cancelAnimationFrame(tapeT); tapeT = 0;
       if (tagsEl) tagsEl.remove();
       tapeProg = 1;
       setColors(regenRs);
       draw();
     }
   }
+  // ciepło partii 0…1: po treningu 1, stygnie płynnie razem z regeneracją, gotowa = 0
+  function warm(r) {
+    if (!r || !r.st || r.st === 'green') return [0, 0, 0, 0];
+    const p = r.p === undefined ? (r.st === 'red' ? 0.12 : 0.6) : Math.min(1, Math.max(0, r.p)), h = 0.30 + 0.70 * (1 - p);
+    return [h, 0, 0, 1];
+  }
   function setColors(rs) {
     lastRs = rs || {};
     cols.fill(0);
-    GROUPS.forEach((g, i) => cols.set(TINT[(lastRs[g] || { st: 'green' }).st] || TINT.green, (i + 1) * 4));
+    GROUPS.forEach((g, i) => cols.set(warm(lastRs[g]), (i + 1) * 4));
   }
 
   // v2.2.0 (Greg): kolory regeneracji przechodzą płynnie od stanu sprzed doby do dziś (1,2 s);
@@ -547,7 +636,7 @@ void main() {
   // Rysuje na tym samym płótnie poza ekranem i oddaje kopie: czysta sylwetka + sylwetka z kolorem partii (przenikanie w CSS).
   const BACK = new Set(['Triceps', 'Najszersze', 'Kaptury i środek pleców', 'Dolne plecy', 'Pośladki', 'Tył uda', 'Łydki']);
   // Dwa odcienie jak w legendzie: główne pełna limonka (mocniej pracowała = pełniejsza), pomocnicze ciemna zieleń.
-  const MAIN = 0.5, tint = (f, ex) => (f >= (ex ? 0.99 : MAIN) ? [0.24, 0.42, 0.02, ex ? 0.95 : 0.78 + 0.17 * Math.min(1, (f - MAIN) / (1 - MAIN))] : [0.075, 0.135, 0.008, 0.90]);
+  const MAIN = 0.5, tint = (f, ex) => (f >= (ex ? 0.99 : MAIN) ? [0, 1, ex ? 1 : 0.75 + 0.25 * Math.min(1, (f - MAIN) / (1 - MAIN)), 1] : [0, 1, 0, 1]);
   // Obrazki rysowane 2× większe i zmniejszane: gładki obrys.
   const SS = 2, half = (src) => { const c = document.createElement('canvas'); c.width = Math.round(src.width / SS); c.height = Math.round(src.height / SS); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height); return c; };
   function still(parts, ex, W, H) {
@@ -588,7 +677,7 @@ void main() {
     canvas.width = Math.round(W * dpr) * SS; canvas.height = Math.round(H * dpr) * SS; mode = 'regen'; sel = -1; pitch = 0;
     const at = (z) => { const m = matrices().mvp; return (m[9] * z + m[13]) / (m[11] * z + m[15]); };
     yaw = back ? Math.PI - turn : turn; panX = panY = 0; zoom = 1; zoom = 2 / (at(mid + span / 2) - at(mid - span / 2)); panY = -at(mid);
-    cols.fill(0); for (const [g, f] of idx) cols.set([0.24, 0.42, 0.02, 0.80 + 0.15 * f], g * 4);
+    cols.fill(0); for (const [g, f] of idx) cols.set([0, 1, 0.75 + 0.25 * Math.min(1, f), 1], g * 4);
     draw(1);
     const c = half(canvas);
     ({ yaw, pitch, zoom, panX, panY, mode, sel } = keep); cols.set(keep.cols); canvas.width = keep.w; canvas.height = keep.h;
@@ -818,7 +907,7 @@ void main() {
     },
     sexed() { if (state && worn && worn !== wanted()) load(); }, // zmiana płci: model podmienia się na miejscu
     el: () => canvas, // v2.3.0: płótno pokazywane pod spodem przy przesuwaniu wstecz
-    redraw: () => draw(),
+    redraw: () => draw(raf || tapeT || colT ? 0 : 2), // stojąca sylwetka od razu gęsta (kopia obrazu, powrót)
     still, thumb, // 2.8.0: obrazek mięśni
     ready: () => (init() ? (model && worn === wanted() ? Promise.resolve(true) : load().then(() => !!model)) : Promise.resolve(false)),
     // Wkłada (zawsze to samo) płótno w miejsce z widoku, wczytuje model przy pierwszym razie i rysuje z kolorami regeneracji.
