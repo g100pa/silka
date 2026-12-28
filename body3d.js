@@ -5,7 +5,7 @@
 // Palec: obrót tylko w poziomie (pionowy ruch przewija stronę, po przybliżeniu przesuwa sylwetkę) · dwa palce:
 // przybliżanie i przesuwanie · dotknięcie: podświetlenie + wiersz pod sylwetką → ćwiczenia i rekordy partii.
 // Bez głowy (wzór od Grega). Brak WebGL 2 albo pliku → płaska mapa (bodyMap w body.js).
-// Znacznik wgrania: 3.0.0-43 (sprawdza go sw.js).
+// Znacznik wgrania: 3.0.0-44 (sprawdza go sw.js).
 'use strict';
 
 const Body3D = (() => {
@@ -182,7 +182,8 @@ void main() {
   c += rim * cav * mix(0.12, 1.0, smoothstep(0.55, 0.96, vAO)) * mix(0.6, 1.0, smoothstep(-0.9, 0.2, cu)) * hue * (vec3(0.95, 0.97, 1.0) * 0.17 * rl + vec3(0.92, 0.95, 1.0) * 0.27 * rr) * mix(1.0, 0.8, tn.a);
   c += vec3(0.060, 0.120, 0.003) * sel * smoothstep(0.5, 1.0, vS) * sCu * pow(NV, 2.2);
   { float g = smoothstep(0.50, 1.0, vC.r) * smoothstep(-0.35, 0.45, cu) * pow(NV, 2.2) * (1.0 - sel); c += g * vec3(0.34, 0.040, 0.004); }
-  c = tone(c); c = mix(c, c * smoothstep(0.0, 1.0, (${CUT}.0 - vP.z) / 34.0 + 0.10), 0.85); // szyja gaśnie, zamiast kończyć się cięciem
+  c = tone(c); { float l = max(max(c.r, max(c.g, c.b)), 1e-4), k = l * mix(0.78, 1.0, smoothstep(0.02, 0.35, l)) * (1.0 + 0.55 * smoothstep(0.28, 0.60, l)); if (k > 0.5) k = 0.5 + 0.47 * (1.0 - exp((0.5 - k) / 0.47)); c *= k / l; } // BUILD 44: mocniejsze światło i głębszy cień jak w GSiłce; najjaśniejsze miejsca zwalniają przed bielą, żeby żyły nie znikały
+  c = mix(c, c * smoothstep(0.0, 1.0, (${CUT}.0 - vP.z) / 34.0 + 0.10), 0.85); // szyja gaśnie, zamiast kończyć się cięciem
   vec2 eq = gl_FragCoord.xy / uEdge.z, er = vec2((uEdge.x - gl_FragCoord.x) / uEdge.z, (uEdge.y - gl_FragCoord.y) / uEdge.z - 0.35); // po przybliżeniu ręka i szyja gasną przed brzegiem karty, zamiast kończyć się cięciem
   fade *= 1.0 - uEdge.w * (1.0 - smoothstep(0.0, 1.0, eq.x) * smoothstep(0.0, 1.0, er.x) * smoothstep(0.0, 1.0, eq.y) * smoothstep(0.0, 1.0, er.y));
   o = vec4(srgb(c) * fade, fade);
