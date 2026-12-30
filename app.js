@@ -3,7 +3,7 @@
 'use strict';
 
 const VERSION = '3.0.0';
-const BUILD = 44; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
+const BUILD = 45; // ukryty numer wgrania — równy BUILD w sw.js (opis tam) // 2.0 zamknięta na 2.0.11 (Greg, 2026-12-11); 2.0.12+ = tylko poprawki błędów
 const STORE_KEY = 'greggym.v1';
 const BACKUP_DAYS = 7;
 
@@ -147,6 +147,17 @@ function bdayAge(iso) {
   const y = +iso.slice(0, 4), md = S.birth.slice(5), leap = new Date(y, 1, 29).getMonth() === 1;
   return iso.slice(5) === (md === '02-29' && !leap ? '02-28' : md) ? y - +S.birth.slice(0, 4) : 0;
 }
+// BUILD 45: podrobiona kopia mogła przez identyfikator wstawić własny kod na stronę. Z danych znikają znaki HTML (< > " ' `),
+// poza polami, które wpisuje się ręcznie (nazwy, notatki, ustawienia stanowiska) — te zabezpiecza esc() przy wyświetlaniu.
+// Woła to load(): tylko wbudowane funkcje.
+function safeData(v, key, text) {
+  if (typeof v === 'string') return text || key === 'name' || key === 'title' || key === 'note' || key === 'n' ? v : v.replace(/[<>"'`]/g, '');
+  if (Array.isArray(v)) return v.map((x) => safeData(x, key, text));
+  if (!v || typeof v !== 'object') return v;
+  const o = {};
+  for (const k of Object.keys(v)) if (k !== '__proto__') o[k.replace(/[<>"'`]/g, '')] = safeData(v[k], k, text || key === 'setup');
+  return o;
+}
 // Trening bez listy ćwiczeń albo ćwiczenie bez listy serii wywracały każdy ekran. Woła to load(): tylko wbudowane funkcje.
 function cleanWorkouts(list) {
   return (Array.isArray(list) ? list : []).filter((w) => w && w.id && Number.isFinite(w.start) && Array.isArray(w.items)).map(cleanItems);
@@ -162,7 +173,7 @@ function load() {
   let raw = null;
   try {
     raw = localStorage.getItem(STORE_KEY);
-    const s = JSON.parse(raw);
+    const s = safeData(JSON.parse(raw));
     if (s && s.format === 1) {
       const o = Object.assign(blank(), s);
       o.workouts = cleanWorkouts(o.workouts); o.active = o.active && Array.isArray(o.active.items) ? cleanItems(o.active) : null;
@@ -3740,7 +3751,7 @@ async function doBackup() {
 async function restoreFile(f) {
   let o;
   try {
-    o = JSON.parse(await f.text());
+    o = safeData(JSON.parse(await f.text()));
     if (o.app !== 'greg-gym' || !o.data || !Array.isArray(o.data.workouts)) throw new Error('format');
   } catch (e) { toast('To nie plik kopii — wybierz greg-gym-backup-….json z folderu data'); return; }
   const ws = cleanWorkouts(o.data.workouts);
@@ -3923,7 +3934,7 @@ async function localCopies() {
     try {
       const o = JSON.parse(await ldbRun('readonly', (st) => st.get(k)));
       if (k === today && !brokenRaw && JSON.stringify(o.data) === now) continue; // dzisiejsza taka sama jak obecne dane — nie ma do czego wracać
-      if (o && o.app === 'greg-gym' && o.data && Array.isArray(o.data.workouts)) rows.push({ k, o });
+      if (o && o.app === 'greg-gym' && o.data && Array.isArray(o.data.workouts)) rows.push({ k, o: safeData(o) });
     } catch (e) { /* uszkodzona — pomijam */ }
   }
   return rows;
